@@ -1,5 +1,5 @@
 (function(){'use strict';
- const projet='lcpwnybtcsvnlcutnate.supabase.co';
+ const projet='dgrslldvxkshepuxylds.supabase.co';
  function verifier(input){const u=new URL(typeof input==='string'||input instanceof URL?String(input):input.url,location.href);
   if(u.hostname.endsWith('.supabase.co')&&u.hostname!==projet)throw Error('Version de test : accès à un autre projet Supabase bloqué.');
   if(['cis-lechesne.fr','admin.cis-lechesne.fr','pilotage.cis-lechesne.fr'].includes(u.hostname))throw Error('Version de test : accès à l’application en service bloqué.');

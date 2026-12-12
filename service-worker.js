@@ -1,8 +1,8 @@
 "use strict";
 self.addEventListener('fetch',event=>{
  const u=new URL(event.request.url);
- const autreProjet=u.hostname.endsWith('.supabase.co')&&u.hostname!=='lcpwnybtcsvnlcutnate.supabase.co';
- const fonctionExterne=u.hostname==='lcpwnybtcsvnlcutnate.supabase.co'&&u.pathname.startsWith('/functions/v1/');
+ const autreProjet=u.hostname.endsWith('.supabase.co')&&u.hostname!=='dgrslldvxkshepuxylds.supabase.co';
+ const fonctionExterne=u.hostname==='dgrslldvxkshepuxylds.supabase.co'&&u.pathname.startsWith('/functions/v1/');
  if(autreProjet||fonctionExterne||['cis-lechesne.fr','admin.cis-lechesne.fr','pilotage.cis-lechesne.fr'].includes(u.hostname)){
   event.stopImmediatePropagation();event.respondWith(Promise.resolve(new Response(JSON.stringify({error:'Requête désactivée dans la version de test.'}),{status:403,headers:{'Content-Type':'application/json'}})));
  }
@@ -23,7 +23,7 @@ importScripts("./notifications-history.js?v=vsav-sans-stock-v1");
  * à récupérer le nouvel app.js?v=retour-coffres-test-v2.
  */
 
-const CACHE_NAME = "cis-test-thermique-1015-v5";
+const CACHE_NAME = "cis-test-20261212-v1";
 
 
 /*
@@ -31,7 +31,7 @@ const CACHE_NAME = "cis-test-thermique-1015-v5";
  * de l'application hors connexion.
  */
 
-const FICHIERS_APPLICATION = ["./isolation-test.js?v=1","./maintenance-client.js","./interface-personnelle.js","./equipe-evolution.js",
+const FICHIERS_APPLICATION = ["./isolation-test.js?v=20261212-test","./interface-personnelle.js","./equipe-evolution.js",
  "./inventaire-technique.js", "./inventaire-technique.css",
 
     "./",
@@ -41,7 +41,7 @@ const FICHIERS_APPLICATION = ["./isolation-test.js?v=1","./maintenance-client.js
     "./vsav-sans-stock.js?v=selection-vsav-v2",
     "./suivi-vsav.js?v=selection-vsav-v2",
 
-    "./app.js?v=correctif-spv-sync-20261105-v1",
+    "./app.js?v=20261212-test",
     "./pharmacie-categories.js?v=correctif-spv-sync-20261105-v1",
     "./formations-commun.js",
     "./formations.js?v=retours-fiables-test-v1",
@@ -53,18 +53,13 @@ const FICHIERS_APPLICATION = ["./isolation-test.js?v=1","./maintenance-client.js
     "./fiche-garde.css",
     "./fiche-fin-garde-modele.pdf",
 
-    "./pilotage-suivi.js",
-    "./pilotage-mesures.js",
-    "./messages-application.js",
-    "./nettoyage-sync.js",
-
     "./notifications-history.js",
 
     "./style.css",
 
     "./manifest.json",
 
-    "./supabase-config.js",
+    "./supabase-config.js?v=20261212-test",
 
     "./icon-192.png",
 
@@ -264,41 +259,6 @@ self.addEventListener(
    NOTIFICATIONS WEB PUSH
    Compatible Android + PWA iPhone/iPad
    ========================================================= */
-
-self.addEventListener('push', event => {
- let data={};try{data=event.data?event.data.json():{};}catch(_){data={body:event.data?.text()||''};}
- if(!data||typeof data!=='object')data={body:String(data||'')};
- event.waitUntil((async()=>{
-  let record=null;
-  try{
-   const subscription=await self.registration.pushManager.getSubscription();
-   const owner=await CISNotifications.owner(subscription?.endpoint);
-   // Le propriétaire est enregistré après l'association réussie côté Supabase.
-   record=await CISNotifications.receive(data,owner);
-  }catch(e){console.warn('Historique Push indisponible',e);}
-  const url=new URL('./',self.registration.scope);if(record)url.searchParams.set('notification',record.id);
-  if(!record?.duplicate) await self.registration.showNotification(data.title||'Inventaire Caserne',{
-   ...(data.tag?{tag:String(data.tag)}:{}),body:data.body||'Nouvelle notification',icon:data.icon||'./icon-192.png',badge:data.badge||'./icon-192.png',
-   data:{url:record?url.href:(data.url||'./'),notificationId:record?.id||null,userId:record?.userId||null}
-  });
-  if(record){const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const client of windows)client.postMessage({type:'CIS_NOTIFICATIONS_UPDATED',userId:record.userId});}
- })());
-});
-self.addEventListener('notificationclick',event=>{
- event.notification.close();
- event.waitUntil((async()=>{
-  const data=event.notification.data||{};let url;
-  try{url=new URL(data.url||'./',self.registration.scope);if(url.origin!==self.location.origin)url=new URL('./',self.registration.scope);}catch(_){url=new URL('./',self.registration.scope);}
-  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-  for(const client of windows){
-   if(!client.url.startsWith(self.registration.scope))continue;
-   if(data.notificationId){client.postMessage({type:'CIS_OPEN_NOTIFICATION',id:data.notificationId});return client.focus();}
-   if('navigate' in client)await client.navigate(url.href);return client.focus();
-  }
-  return self.clients.openWindow(url.href);
- })());
-});
-
 
 self.addEventListener(
     "fetch",

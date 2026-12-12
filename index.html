@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<script src="./isolation-test.js?v=1"></script>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://dgrslldvxkshepuxylds.supabase.co wss://dgrslldvxkshepuxylds.supabase.co https://cdn.jsdelivr.net https://unpkg.com; form-action 'self'; object-src 'none'; base-uri 'self'">
+<script src="./isolation-test.js?v=20261212-test"></script>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -44,20 +45,15 @@
 <div id="app"><div id="ecran-demarrage" role="status" aria-live="polite" aria-label="Chargement de l’application"><div class="demarrage-contenu"><div class="demarrage-symbole" aria-hidden="true"><img src="./icon-192.png" alt="" width="88" height="88"></div><h1>CIS Le Chesne</h1><p id="demarrage-message">Chargement de l’application…</p><div class="demarrage-points"><span></span><span></span><span></span></div><button type="button" id="demarrage-reessayer" hidden>Réessayer</button><noscript><p>Active JavaScript dans ton navigateur pour ouvrir l’application.</p></noscript></div></div></div>
 <script>document.getElementById('demarrage-reessayer').addEventListener('click',function(){window.location.reload()});window.setTimeout(function(){const m=document.getElementById('demarrage-message'),b=document.getElementById('demarrage-reessayer');if(m&&b){m.textContent='Le chargement prend plus de temps que prévu…';b.hidden=false}},20000)</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-<script src="./supabase-config.js" defer></script>
+<script src="./supabase-config.js?v=20261212-test" defer></script>
 <script src="./pharmacie-categories.js?v=correctif-spv-sync-20261105-v1" defer></script>
 <script src="./vsav-sans-stock.js?v=selection-vsav-v2" defer></script>
-<script src="./app.js?v=correctif-spv-sync-20261105-v1" defer></script>
+<script src="./app.js?v=20261212-test" defer></script>
 <script src="./travail-equipe.js?v=retours-fiables-test-v1" defer></script>
-<script src="./pilotage-suivi.js" defer></script>
-<script src="./pilotage-mesures.js" defer></script>
-<script src="./messages-application.js" defer></script>
-<script src="./nettoyage-sync.js" defer></script>
 <script src="./formations-commun.js" defer></script>
 <script src="./formations.js?v=retours-fiables-test-v1" defer></script>
 <script src="./fiche-garde-pdf.js" defer></script>
 <script src="./fiche-garde.js?v=retours-fiables-test-v1" defer></script>
-<script src="./maintenance-client.js?v=1" defer></script>
 <script src="./interface-personnelle.js?v=1" defer></script>
 <script src="./equipe-evolution.js?v=1" defer></script>
 <script src="./qr-pdf-local.js?v=thermique-1015-v5" defer></script>

@@ -725,7 +725,7 @@ const DOMAINE_EMAIL_INTERNE =
     "inventaire-caserne.local";
 
 const VERSION_APPLICATION =
-    "2.9.70";
+    "2.9.71-TEST";
 
 const CLE_PROFIL_UTILISATEUR_CACHE =
     "profil_utilisateur_connecte_v1";
@@ -2090,6 +2090,7 @@ function traduireErreurAuthentification(message) {
 function construireEmailTechnique(
     identifiant
 ) {
+    if (String(identifiant).includes("@")) return String(identifiant).trim().toLowerCase();
 
     return (
         normaliserIdentifiantConnexion(
@@ -3086,8 +3087,8 @@ function afficherConnexion() {
                     id="connexion-identifiant"
                     type="text"
                     autocomplete="username"
-                    autocapitalize="characters"
-                    placeholder="Identifiant"
+                    autocapitalize="none"
+                    placeholder="Identifiant ou adresse mail"
                 >
 
 
@@ -3194,9 +3195,7 @@ async function seConnecterApplication() {
 
 
     const identifiant =
-        normaliserIdentifiantConnexion(
-            champIdentifiant?.value
-        );
+        String(champIdentifiant?.value || "").trim();
 
     const motDePasse =
         String(
@@ -3795,19 +3794,7 @@ async function afficherProfilUtilisateur() {
             </section>
 
 
-            <section class="profil-carte profil-autres-applications" aria-labelledby="profil-autres-applications-titre">
-                <h3 id="profil-autres-applications-titre">Autres applications</h3>
-                <div class="profil-applications-liens">
-                    <a class="profil-application-lien" href="#application-admin-test-non-configuree" aria-disabled="true" target="_blank" rel="noopener noreferrer">
-                        <img src="./profil-logo-admin.png" alt="" width="48" height="48">
-                        <span class="profil-application-nom">CIS Admin</span>
-                    </a>
-                    <a class="profil-application-lien profil-application-pilotage" href="#application-pilotage-test-non-configuree" aria-disabled="true" target="_blank" rel="noopener noreferrer">
-                        <img src="./profil-logo-pilotage.svg" alt="" width="48" height="48">
-                        <span><span class="profil-application-nom">PILOTAGE<span class="profil-application-point">.</span></span><span class="profil-application-sous-titre">CIS LE CHESNE</span></span>
-                    </a>
-                </div>
-            </section>
+            
 
 
             <button
@@ -4164,8 +4151,7 @@ async function changerMonMotDePasse() {
 
 
         const identifiant =
-            profilUtilisateurConnecte
-                .identifiant;
+            (await supabase.auth.getUser()).data?.user?.email || profilUtilisateurConnecte.identifiant;
 
 
         let {
@@ -4355,6 +4341,8 @@ async function obtenirSessionPrincipaleValide(client){
     finally { if (validationsSessionPrincipale.get(client) === verification) validationsSessionPrincipale.delete(client); }
 }
 async function appelerFonctionPrincipale(client,nom,options={}){
+    throw new Error("Service externe désactivé dans la version Test : " + nom);
+/*
     const session=await obtenirSessionPrincipaleValide(client);
     const invoquer=session=>client.functions.invoke(nom,{
         ...options,headers:{...options.headers,Authorization:"Bearer "+session.access_token}
@@ -4366,6 +4354,7 @@ async function appelerFonctionPrincipale(client,nom,options={}){
         resultat=await invoquer(nouvelle);
     }
     return resultat;
+*/
 }
 // All authenticated REST / RPC / storage / Edge requests use a current session.
 // Auth endpoints are excluded to avoid recursive refresh or lock deadlocks.
@@ -4766,6 +4755,7 @@ function mettreNotificationStockEnAttente(notification) {
     sauvegarderNotificationsStockEnAttente(liste);
 }
 async function envoyerNotificationsStockEnAttente() {
+    return;
     if (envoiNotificationsStockEnCours || !navigator.onLine || !utilisateurConnecte?.id) return;
     envoiNotificationsStockEnCours = true;
     try {
@@ -4828,6 +4818,7 @@ function convertirCleVapidEnUint8Array(cleBase64) {
 
 
 function notificationsWebPushDisponibles() {
+    return false;
 
     return (
         "serviceWorker" in navigator &&
@@ -9532,8 +9523,8 @@ async function creerPublicationModuleCaserne(type) {
     const description = document.getElementById("caserne-publication-description")?.value?.trim() || null;
     const dateValeur = document.getElementById("caserne-publication-date")?.value || "";
     const prepValeur = type === "amical" ? (document.getElementById("caserne-publication-preparation")?.value || "") : "";
-    const notificationCreation = !!document.getElementById("caserne-publication-notification-creation")?.checked;
-    const notificationAuto = !!document.getElementById("caserne-publication-notification-auto")?.checked;
+    const notificationCreation = false;
+    const notificationAuto = false;
     const notificationDelaiMinutes = Math.max(1, Number(document.getElementById("caserne-publication-notification-delai")?.value || 60));
     const demandeReponse = notificationAuto || !!document.getElementById("caserne-publication-reponse")?.checked;
     const demandeReponsePreparation = type === "amical" && !!prepValeur && !!document.getElementById("caserne-publication-reponse-preparation")?.checked;
@@ -9563,12 +9554,6 @@ async function creerPublicationModuleCaserne(type) {
         });
         if (error) throw error;
         publicationId = data;
-        const {error: rappelError} = await supabase.rpc("configurer_rappel_publication_caserne", {
-            p_publication_id: publicationId,
-            p_notification_auto: notificationAuto,
-            p_notification_delai_minutes: notificationDelaiMinutes
-        });
-        if (rappelError) throw rappelError;
         if (fichiers.length) {
             const photos = await televerserPhotosCaserne(publicationId, fichiers, cfg.dossier);
             if (photos.length) {
@@ -9636,7 +9621,7 @@ async function modifierPublicationCaserne(publicationId, type) {
     let notificationAuto = false;
     let notificationDelaiMinutes = Math.max(1, Number(p.notification_delai_minutes) || 60);
     if (dateEvenement) {
-        notificationAuto = confirm("Activer une notification automatique pour les personnes ayant répondu Présent ?");
+        notificationAuto = false;
         if (notificationAuto) {
             const saisieDelai = prompt("Combien de minutes avant l'événement ? Exemples : 60 = 1 heure, 1440 = 1 jour", String(notificationDelaiMinutes));
             if (saisieDelai === null) return;
@@ -9659,12 +9644,6 @@ async function modifierPublicationCaserne(publicationId, type) {
         p_demande_reponse_preparation:demandeReponsePreparation
     });
     if (error) { alert("Modification impossible : " + (error.message || "erreur inconnue")); return; }
-    const {error: rappelError} = await supabase.rpc("configurer_rappel_publication_caserne", {
-        p_publication_id: publicationId,
-        p_notification_auto: notificationAuto,
-        p_notification_delai_minutes: notificationDelaiMinutes
-    });
-    if (rappelError) { alert("Publication modifiée, mais le rappel automatique n'a pas pu être enregistré : " + (rappelError.message || "erreur inconnue")); return; }
     alert("Publication modifiée.");
     await afficherRubriqueCaserne(type);
 }
@@ -9819,7 +9798,7 @@ async function creerPlanningEntretienCaserne() {
     const dureeBrute = document.getElementById("caserne-entretien-duree")?.value || "";
     const duree = dureeBrute ? Number.parseInt(dureeBrute, 10) : null;
     const unique = !!document.getElementById("caserne-entretien-unique")?.checked;
-    const notificationAuto = !!document.getElementById("caserne-entretien-notification-auto")?.checked;
+    const notificationAuto = false;
     const notificationDelaiMinutes = Math.max(1, Number(document.getElementById("caserne-entretien-notification-delai")?.value) || 60);
     const creneaux = construireCreneauxEntretienCaserne();
     if(!creneaux.length){alert("Ajoute au moins une date et un horaire.");return;}
@@ -16505,7 +16484,7 @@ function nomAuteurIntervention(intervention) {
 
 async function verifierMotDePasseUtilisateurConnecte(motDePasse) {
     const supabase = await assurerBibliothequeSupabaseDisponible();
-    const identifiant = String(profilUtilisateurConnecte?.identifiant || "").trim();
+    const identifiant = String((await supabase?.auth.getUser())?.data?.user?.email || profilUtilisateurConnecte?.identifiant || "").trim();
     if (!supabase || !identifiant) return false;
     let tentative = await supabase.auth.signInWithPassword({
         email: construireEmailTechnique(identifiant),
@@ -18304,6 +18283,7 @@ function afficherNotificationsAdministration() {
 
 
 async function envoyerNotificationAdministration() {
+    return alert("Notifications désactivées dans la version Test.");
 
     if (
         !verifierAccesAdministrateurAppli()
@@ -23956,6 +23936,7 @@ async function creerDocumentSelectionneMail(d,etat,periode){
  throw new Error('Document non disponible.');
 }
 async function envoyerDocumentsEquipeParMail(){
+ return alert("Envoi de mails désactivé dans la version Test.");
  if(!utilisateurAPermission("acces_envoi_mail"))return alert("Tu n’as pas accès à l’envoi par mail.");
  const e=envoiDocumentsEquipeEtat,btn=document.getElementById('mail-doc-envoyer'),statut=document.getElementById('mail-doc-statut');if(!e||e.enCours||!btn||!statut)return;
  const selected=selectionDocumentsMail();if(!navigator.onLine){statut.textContent='Une connexion Internet est nécessaire.';return;}if(!selected.length||selected.length>10)return;
