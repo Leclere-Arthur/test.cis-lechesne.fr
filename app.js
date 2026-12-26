@@ -725,7 +725,7 @@ const DOMAINE_EMAIL_INTERNE =
     "inventaire-caserne.local";
 
 const VERSION_APPLICATION =
-    "2.9.71-TEST";
+    "1.9.71-TEST";
 
 const CLE_PROFIL_UTILISATEUR_CACHE =
     "profil_utilisateur_connecte_v1";
@@ -743,8 +743,8 @@ let etatPageAvantProfil = null;
 
 /* =========================================================
    HISTORIQUE DE NAVIGATION INTERNE
-   Tous les boutons « Retour » reviennent désormais à la page
-   réellement consultée juste avant, quel que soit l'espace.
+   Les retours des rubriques utilisent leur destination explicite.
+   Le profil et les notifications conservent la page d’origine.
    ========================================================= */
 const historiqueNavigationApplication = [];
 let etatNavigationCourante = null;
@@ -776,8 +776,14 @@ function contexteModuleNavigation(app) {
         let session=null;try{session=vehInventaireSession;}catch(_){}
         const titre=String(app.querySelector('h1,h2')?.textContent||'').trim();
         const vue=app.querySelector('#veh-personnel')?'zones':app.querySelector('#veh-materiels')?'coffre':app.querySelector('#tech-jauge')?'technique':'annexe';
-        return {cle:'inventaire:'+vue+':'+(session?.vehicule?.id||'')+':'+titre,restaurer:()=>{
+        const zoneId=app.querySelector('[data-veh-zone]')?.dataset.vehZone||'';
+        const revision=session?.revisionControles||0;
+        return {cle:'inventaire:'+vue+':'+(session?.vehicule?.id||'')+':'+titre+':'+zoneId,restaurer:()=>{
             if(!session||vehInventaireSession!==session)return afficherInventaireVehiculeEspaceGarde();
+            // Les anciens nœuds d'historique peuvent précéder un enregistrement.
+            // Recalculer la progression et reprendre les contrôles validés en mémoire.
+            if(vue==='zones')return vehInventaireAfficherZones();
+            if(vue==='coffre'&&zoneId&&(session.revisionControles||0)!==revision)return vehInventaireOuvrirZone(zoneId);
             if(document.querySelector('.veh-photo-miniature'))void vehInventaireChargerPhotos();
         }};
     }
@@ -791,7 +797,7 @@ function pageNavigationTransitoire(app=document.getElementById('app')){
  const main=app.querySelector('main');return !!main&&!main.querySelector('button,a,input,select,textarea')&&[...main.querySelectorAll('p,[role="status"]')].some(n=>/^Chargement[ ….]/i.test(n.textContent.trim()));
 }
 function obtenirSignaturePageApplication() {
-    const app=document.getElementById('app');if(!app||pageNavigationTransitoire(app))return '';
+    const app=document.getElementById('app');if(!app||!profilUtilisateurConnecte||document.body.classList.contains('mode-connexion')||pageNavigationTransitoire(app))return '';
     const module=contexteModuleNavigation(app);if(module)return module.cle;
     const main=app.querySelector('main'),titre=String(app.querySelector('h1,h2')?.textContent||'').trim();
     if(!titre||/^(chargement|connexion)[.… ]*$/i.test(titre))return '';
@@ -801,7 +807,7 @@ function capturerEtatPageApplication() {
     const app=document.getElementById('app');if(!app)return null;
     const module=contexteModuleNavigation(app);
     return {html:app.innerHTML,noeuds:[...app.childNodes],scrollX:window.scrollX||0,scrollY:window.scrollY||0,
-        bodyClassName:document.body.className||'',signature:pageNavigationTransitoire(app)?'':module?.cle||obtenirSignaturePageApplication(),transitoire:pageNavigationTransitoire(app),
+        bodyClassName:document.body.className||'',signature:(!profilUtilisateurConnecte||document.body.classList.contains('mode-connexion')||pageNavigationTransitoire(app))?'':module?.cle||obtenirSignaturePageApplication(),transitoire:pageNavigationTransitoire(app),
         proprietaire:String(utilisateurConnecte?.id||''),restaurer:module?.restaurer||null,
         actionLecture:null,
         chargement:[...app.querySelectorAll('[role="status"],.garde-planning-attente,.veh-muted,h1,h2,p')].some(n=>/^(chargement|vérification|lecture des réalisations)/i.test(n.textContent.trim()))};
@@ -823,11 +829,15 @@ function memoriserTransitionNavigation() {
 function uniformiserRetoursApplication(){
     const app=document.getElementById('app');if(!app)return;
     if(!document.getElementById('cis-style-retour-unifie')){
-        const s=document.createElement('style');s.id='cis-style-retour-unifie';s.textContent=`#app .cis-retour-unifie{appearance:none!important;-webkit-appearance:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;box-sizing:border-box!important;min-height:48px!important;width:auto!important;max-width:100%!important;padding:12px 18px!important;margin:0 0 18px!important;border:1px solid #d9dfe4!important;border-radius:14px!important;background:#fff!important;color:#20272c!important;box-shadow:0 5px 15px #15202b0b!important;font:inherit!important;font-weight:750!important;line-height:1.25!important;text-align:center!important;text-decoration:none!important;white-space:normal!important;cursor:pointer;touch-action:manipulation}#app .cis-retour-unifie:focus-visible{outline:3px solid #1687ff;outline-offset:3px}#app .cis-retour-unifie:disabled{opacity:.5}`;document.head.appendChild(s);
+        const s=document.createElement('style');s.id='cis-style-retour-unifie';s.textContent=`#app .cis-retour-unifie{appearance:none!important;-webkit-appearance:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;box-sizing:border-box!important;min-height:48px!important;width:fit-content!important;min-width:0!important;max-width:100%!important;flex:0 0 auto!important;align-self:flex-start!important;justify-self:start!important;padding:12px 18px!important;margin:0 0 18px!important;border:1px solid #d9dfe4!important;border-radius:14px!important;background:#fff!important;color:#20272c!important;box-shadow:0 5px 15px #15202b0b!important;font:inherit!important;font-weight:750!important;line-height:1.25!important;text-align:center!important;text-decoration:none!important;white-space:normal!important;cursor:pointer;touch-action:manipulation}#app .cis-retour-unifie:focus-visible{outline:3px solid #1687ff;outline-offset:3px}#app .cis-retour-unifie:disabled{opacity:.5}`;document.head.appendChild(s);
     }
     for(const b of app.querySelectorAll('button,a')){
-        if(!b.matches(SELECTEUR_RETOUR_CIS)&&!/^\s*(?:←\s*)?Retour(?:\s|$)/i.test(b.textContent))continue;
+        if(!b.matches(SELECTEUR_RETOUR_CIS)&&!/^\s*(?:←\s*)?Retour(?:\s*$|\s+(?:à|au|aux|vers)\s)/i.test(b.textContent))continue;
         b.classList.add('retour-button','cis-retour-unifie');
+        // Certaines pages, dont le profil, imposent la pleine largeur aux boutons.
+        for(const [propriete,valeur] of Object.entries({width:'fit-content','min-width':'0',flex:'0 0 auto','align-self':'flex-start','justify-self':'start'})){
+            if(b.style.getPropertyValue(propriete)!==valeur||b.style.getPropertyPriority(propriete)!=='important')b.style.setProperty(propriete,valeur,'important');
+        }
         if(b.tagName==='BUTTON'&&b.type!=='button')b.type='button';
         if(b.textContent!=='← Retour')b.textContent='← Retour';
         if(b.getAttribute('aria-label')!=='Retour à la page précédente')b.setAttribute('aria-label','Retour à la page précédente');
@@ -842,8 +852,12 @@ function installerHistoriqueNavigationApplication(){
         const b=event.target?.closest?.('button,a');if(!b||!app.contains(b))return;
         if(!restaurationNavigationEnCours)memoriserTransitionNavigation();
         if(b.matches(SELECTEUR_RETOUR_CIS)||b.classList.contains('cis-retour-unifie')){
-            if(!historiqueNavigationApplication.length)return; // Accès direct : laisser fonctionner le retour de secours du module.
-            event.preventDefault();event.stopImmediatePropagation();void retourPagePrecedente(b);return;
+            // Les modules connaissent leur rubrique parente et leurs éventuelles
+            // confirmations. Ne pas remplacer leur action par un ancien écran
+            // de saisie ou une copie de formulaire conservée dans l'historique.
+            // Seuls le profil et les notifications demandent un retour dynamique.
+            // Cela inclut les boutons liés par addEventListener.
+            return;
         }
         if(restaurationNavigationEnCours){++generationRetourNavigation;restaurationNavigationEnCours=false;memoriserTransitionNavigation();}
         const code=String(b.getAttribute('onclick')||'').trim();
@@ -863,7 +877,7 @@ async function retourPagePrecedente(bouton=null){
         vehInventaireSession=null;
     }
     let precedent=retourPendantChargement;
-    if(!precedent)do{precedent=historiqueNavigationApplication.pop();}while(precedent&&(precedent.transitoire||precedent.proprietaire!==String(utilisateurConnecte?.id||'')));
+    if(!precedent)do{precedent=historiqueNavigationApplication.pop();}while(precedent&&(precedent.transitoire||precedent.signature===etatNavigationCourante?.signature||precedent.proprietaire!==String(utilisateurConnecte?.id||'')));
     if(!precedent){afficherPortailPrincipal();return;}
     const numero=++generationRetourNavigation,app=document.getElementById('app');if(!app)return;
     restaurationNavigationEnCours=true;actionOuvertureNavigation=null;etatNavigationCourante=precedent;
@@ -915,8 +929,7 @@ function retournerDepuisProfil() {
  * lorsque l'application est ajoutée à l'écran d'accueil).
  * La clé VAPID publique peut être présente dans le navigateur.
  */
-const VAPID_PUBLIC_KEY =
-    "BBl_OlQR456avmsTxk4ywCSvGvedYFaPe4RV8M-evqk6wkEwQFnQIjWHpRFQw74reIo8AazwCgeueutZjDATGCI";
+const VAPID_PUBLIC_KEY = "";
 
 let activationNotificationsEnCours = false;
 let envoiNotificationsStockEnCours = false;
@@ -955,6 +968,159 @@ function detailEchecSynchronisationPharmacie() {
     return '\n\nDétail : '+d.etape+' — '+d.message+(d.code?' ('+d.code+')':'');
 }
 let validationRetourInterventionEnCours = false;
+/* Synchronisation faible réseau — conservation locale et confirmation serveur. */
+const CISSynchronisationFiable = (() => {
+    let affichage = null, attente = null;
+    const prefixe = 'cis-inventaires-envois-v1:';
+    function utilisateur() { return String(utilisateurConnecte?.id || ''); }
+    function cle(id = utilisateur()) { return prefixe + id; }
+    function lire(id = utilisateur()) {
+        if (!id) return [];
+        try { const v = JSON.parse(localStorage.getItem(cle(id)) || '[]'); return Array.isArray(v) ? v : []; }
+        catch (_) { return []; }
+    }
+    function sauver(lignes, id = utilisateur()) {
+        if (!id) throw new Error('Connexion utilisateur requise pour conserver l’inventaire.');
+        localStorage.setItem(cle(id), JSON.stringify(lignes));
+        window.dispatchEvent(new Event('cis-inventaires-attente'));
+    }
+    function ajouterInventaire(payload) {
+        const id = utilisateur();
+        if (!id) throw new Error('Utilisateur non connecté.');
+        const lignes = lire(id);
+        if (!lignes.some(x => x.id === payload.id)) lignes.push({id: payload.id, payload, utilisateur: id, cree_le:new Date().toISOString()});
+        sauver(lignes, id); // Écriture persistante AVANT le réseau.
+    }
+    // Ne montrer le plein écran que si l'envoi prend réellement du temps.
+    // Un envoi rapide n'affiche aucune transition inutile.
+    let apparition = null;
+    function afficher(message) {
+        clearTimeout(apparition);
+        masquer();
+        apparition = setTimeout(() => {
+            if (affichage) return;
+            const style = document.createElement('style');
+            style.id = 'cis-sync-plein-ecran-style';
+            if (!document.getElementById(style.id)) {
+                style.textContent = `#cis-sync-plein-ecran{position:fixed;inset:0;z-index:300100;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:28px 24px;background:#f3f4f6;color:#20272b;font-family:Arial,Helvetica,sans-serif;text-align:center}#cis-sync-plein-ecran .cis-sync-contenu{width:100%;max-width:340px}#cis-sync-plein-ecran .cis-sync-symbole{position:relative;width:116px;height:116px;margin:0 auto 27px;display:grid;place-items:center}#cis-sync-plein-ecran .cis-sync-symbole:before{content:"";position:absolute;inset:0;border:3px solid #dce7e1;border-top-color:#217448;border-right-color:#217448;border-radius:50%;animation:cis-sync-tourne 1.15s linear infinite}#cis-sync-plein-ecran img{width:88px;height:88px;border-radius:21px;object-fit:contain}#cis-sync-plein-ecran h1{margin:0 0 13px;font-size:25px;color:#20272b}#cis-sync-plein-ecran p{font-size:15px;line-height:1.6;color:#626d75}@keyframes cis-sync-tourne{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#cis-sync-plein-ecran .cis-sync-symbole:before{animation:none}}`;
+                document.head.appendChild(style);
+            }
+            affichage = document.createElement('div');
+            affichage.id = 'cis-sync-plein-ecran';
+            affichage.setAttribute('role','status');
+            affichage.innerHTML = '<div class="cis-sync-contenu"><div class="cis-sync-symbole"><img src="./icon-192.png" alt=""></div><h1>CIS Le Chesne</h1><p data-sync-message></p></div>';
+            affichage.querySelector('[data-sync-message]').textContent = message || 'Synchronisation des informations enregistrées…';
+            document.body.appendChild(affichage);
+        }, 650);
+    }
+    function masquer() { clearTimeout(apparition); apparition = null; affichage?.remove(); affichage = null; }
+    let travailInventaire = null, prochaineReprise = 0;
+    function delaiEnvoi(ms) {
+        if(typeof AbortSignal.timeout==='function')return AbortSignal.timeout(ms);
+        const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal;
+    }
+    function detailErreur(e) {
+        return {message:String(e?.message||'Le serveur ne répond pas.'),code:String(e?.code||''),details:String(e?.details||''),hint:String(e?.hint||'')};
+    }
+    function erreurInventaire(id) { return lire().find(x=>String(x.id)===String(id))?.erreur || null; }
+    async function synchroniserInventaires() {
+        if (travailInventaire) return travailInventaire;
+        if (!navigator.onLine || !utilisateur()) return false;
+        travailInventaire = (async () => {
+            const id = utilisateur();
+            let enCours = null;
+            try {
+                const sb = await assurerBibliothequeSupabaseDisponible();
+                if (!sb) throw Error('Connexion Supabase indisponible.');
+                const session = await obtenirSessionPrincipaleValide(sb);
+                if (String(session.user?.id || '') !== id) throw Error('Le compte connecté ne correspond plus à celui de cet inventaire.');
+                let refus=false;
+                for (const ligne of lire(id)) {
+                    enCours = ligne;
+                    if (utilisateur() !== id) return false;
+                    const courante=lire(id).find(x=>x.id===ligne.id);
+                    if(!courante)continue;
+                    if(courante.en_recontrole||courante.a_recontroler){refus=true;continue;}
+                    try {
+                        const avant = await sb.from('cis_inventaires_vehicules').select('id').eq('id',ligne.id).maybeSingle().abortSignal(delaiEnvoi(15000));
+                        if (avant.error) throw avant.error;
+                        if (!avant.data?.id) {
+                            const {error} = await sb.from('cis_inventaires_vehicules').insert(ligne.payload).abortSignal(delaiEnvoi(20000));
+                            if (error) {
+                                const verification = await sb.from('cis_inventaires_vehicules').select('id').eq('id',ligne.id).maybeSingle().abortSignal(delaiEnvoi(15000));
+                                if (verification.error || String(verification.data?.id||'') !== String(ligne.id)) throw error;
+                            }
+                        }
+                        if (utilisateur() !== id) return false;
+                        const preuve = await sb.from('cis_inventaires_vehicules').select('id').eq('id',ligne.id).maybeSingle().abortSignal(delaiEnvoi(15000));
+                        if (preuve.error || String(preuve.data?.id || '') !== String(ligne.id)) throw preuve.error || Error('Confirmation serveur non reçue.');
+                        sauver(lire(id).filter(x => x.id !== ligne.id), id);
+                        window.dispatchEvent(new CustomEvent('cis-inventaire-confirme',{detail:{id:ligne.id}}));
+                    } catch(e) {
+                        if(utilisateur()!==id)return false;
+                        const copies=lire(id),c=copies.find(x=>x.id===ligne.id);
+                        if(c){c.erreur=detailErreur(e);c.dernier_essai=new Date().toISOString();
+                            c.a_recontroler=/contrôle unitaire QR\/niveau|chaque unité présente ou absente|fiche du QR a changé|QR.*doit être scanné|Scanne chaque étiquette|QR ne correspond plus/i.test(e?.message||'');
+                            sauver(copies,id);
+                        }
+                        refus=true;
+                        // 23505 signifie que l'ID est déjà utilisé sur le serveur.
+                        // Une lecture RLS peut masquer la ligne : ne jamais effacer
+                        // la copie locale sur cette seule erreur.
+                        if(e?.code==='23505')console.warn('Inventaire probablement déjà enregistré, mais invisible pour ce compte. Vérifier la politique SELECT/RLS de cis_inventaires_vehicules pour cet utilisateur. ID :',ligne.id);
+                        // Une validation refusée ne bloque pas les autres inventaires.
+                        // Une panne réseau ou une session perdue interrompt l'envoi.
+                        if(!e?.code||/^(08|28|PGRST30)/.test(e.code))throw e;
+                    }
+                }
+                prochaineReprise=refus?Date.now()+30000:0;
+                return !refus;
+            } catch (e) {
+                prochaineReprise=Date.now()+30000;
+                if(utilisateur()===id){
+                    const lignes=lire(id),cible=lignes.find(x=>x.id===enCours?.id)||lignes[0];
+                    if(cible){cible.erreur=detailErreur(e);cible.dernier_essai=new Date().toISOString();sauver(lignes,id);}
+                }
+                console.warn('Inventaire en attente de confirmation Supabase.',e?.message||e);
+                return false;
+            }
+        })();
+        try { return await travailInventaire; } finally { travailInventaire = null; }
+    }
+    async function debuterRecontrole(id) {
+        if(travailInventaire)await travailInventaire;
+        const copies=lire(),ligne=copies.find(x=>String(x.id)===String(id));
+        if(!ligne)throw Error('Cet inventaire a déjà été envoyé. Consulte l’historique.');
+        const compte=utilisateur();ligne.en_recontrole=true;sauver(copies,compte);
+        const sb=await assurerBibliothequeSupabaseDisponible();
+        const {data,error}=await sb.from('cis_inventaires_vehicules').select('id').eq('id',id).maybeSingle().abortSignal(delaiEnvoi(15000));
+        if(utilisateur()!==compte)throw Error('Le compte connecté a changé.');
+        if(error)throw error;
+        if(data?.id){sauver(lire().filter(x=>x.id!==id));throw Error('Cet inventaire est déjà enregistré dans Supabase. Consulte l’historique.');}
+        return JSON.parse(JSON.stringify(ligne.payload));
+    }
+    function remplacerApresRecontrole(id,payload) {
+        const copies=lire(),ligne=copies.find(x=>x.id===id);
+        if(!ligne?.en_recontrole)throw Error('Copie à reprendre introuvable. L’inventaire initial est conservé.');
+        if(payload.id!==id)throw Error('La référence de la reprise a changé.');
+        if(!ligne.payload_initial)ligne.payload_initial=JSON.parse(JSON.stringify(ligne.payload));
+        ligne.payload=payload;ligne.en_recontrole=false;ligne.a_recontroler=false;delete ligne.erreur;
+        ligne.recontrole_le=new Date().toISOString();sauver(copies);
+    }
+    async function attendre(promise, duree = 12000) {
+        let timer;
+        try { return await Promise.race([promise, new Promise(resolve => {timer=setTimeout(()=>resolve(false),duree);})]); }
+        finally {clearTimeout(timer);}
+    }
+    function reprendre() { if (Date.now()>=prochaineReprise && navigator.onLine && utilisateur() && lire().length) void synchroniserInventaires(); }
+    window.addEventListener('online',reprendre);
+    window.addEventListener('pageshow',reprendre);
+    window.addEventListener('focus',reprendre);
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) reprendre();});
+    setInterval(reprendre, 5000);
+    return {afficher,masquer,ajouterInventaire,synchroniserInventaires,attendre,reprendre,lire,erreurInventaire,debuterRecontrole,remplacerApresRecontrole};
+})();
+
 
 
 /* =========================================================
@@ -983,6 +1149,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
     await initialiserSynchronisationSupabase();
     preparerRepriseHorsConnexion();
+    CISSynchronisationFiable.reprendre();
 
     afficherPortailPrincipal();
     window.__cisNotificationsApplicationPrete=true;
@@ -1036,10 +1203,10 @@ let minuteurVerificationMiseAJour =
 /*
  * VERSION DU FICHIER APP.JS
  * Cette valeur change à chaque nouvelle version que je te prépare.
- * Elle permet de détecter une nouvelle version même si seul app.js?v=retour-coffres-test-v2 change.
+ * Elle permet de détecter une nouvelle version même si seul app.js?v=peremptions-20261031-v5 change.
  */
 const VERSION_APPLICATION_JS =
-    "2026-11-04-admin-pharma-materiel-test-v1";
+    "20261226-test-0a53d14";
 
 async function verifierNouvelleVersionAppJs() {
 
@@ -1047,7 +1214,7 @@ async function verifierNouvelleVersionAppJs() {
 
         const url =
             new URL(
-                "./app.js?v=retour-coffres-test-v2",
+                "./app.js?v=20261226-test-0a53d14",
                 window.location.href
             );
 
@@ -1095,7 +1262,7 @@ async function verifierNouvelleVersionAppJs() {
     } catch (erreur) {
 
         console.warn(
-            "Vérification directe app.js?v=retour-coffres-test-v2 impossible :",
+            "Vérification directe app.js?v=peremptions-20261031-v5 impossible :",
             erreur
         );
 
@@ -1264,6 +1431,13 @@ function afficherBandeauMiseAJourApplication() {
 }
 
 
+function masquerBandeauMiseAJourApplication() {
+    miseAJourApplicationDisponible = false;
+    document.getElementById("bandeau-mise-a-jour-application")?.remove();
+    mettreAJourEtatBoutonMiseAJourProfil("L’application est déjà à jour.");
+}
+
+
 function signalerMiseAJourApplicationDisponible() {
 
     miseAJourApplicationDisponible =
@@ -1420,9 +1594,9 @@ async function verifierMiseAJourApplication(
     try {
 
         /*
-         * Contrôle direct de app.js?v=retour-coffres-test-v2 sur le réseau.
+         * Contrôle direct de app.js?v=peremptions-20261031-v5 sur le réseau.
          * Contrairement au Service Worker, ceci détecte aussi une mise à jour
-         * lorsque seul app.js?v=retour-coffres-test-v2 a changé sur GitHub.
+         * lorsque seul app.js?v=peremptions-20261031-v5 a changé sur GitHub.
          */
         const nouvelleVersionAppJs =
             await verifierNouvelleVersionAppJs();
@@ -1555,10 +1729,9 @@ async function verifierMiseAJourApplication(
             }
         }
 
+        masquerBandeauMiseAJourApplication();
+
         if (!silencieux) {
-            mettreAJourEtatBoutonMiseAJourProfil(
-                "L'application est déjà à jour."
-            );
 
             alert(
                 "L'application est déjà à jour."
@@ -1615,7 +1788,7 @@ async function appliquerMiseAJourApplication() {
     try {
 
         /*
-         * Si seul app.js?v=retour-coffres-test-v2 a changé, il n'y a pas forcément de nouveau
+         * Si seul app.js?v=peremptions-20261031-v5 a changé, il n'y a pas forcément de nouveau
          * Service Worker en attente. On vide alors les caches de l'application
          * et on recharge immédiatement la version publiée sur GitHub.
          */
@@ -1681,6 +1854,12 @@ async function appliquerMiseAJourApplication() {
                 return;
             }
 
+            if (!inscription.waiting && await verifierNouvelleVersionAppJs()) {
+                const url = new URL(window.location.href);
+                url.searchParams.set("_maj", Date.now());
+                window.location.replace(url.toString());
+                return;
+            }
         }
 
 
@@ -1876,10 +2055,10 @@ async function initialiserSystemeMiseAJourApplication() {
     initialiserStyleMiseAJourApplication();
 
     /*
-     * IMPORTANT : la vérification directe de app.js?v=retour-coffres-test-v2 fonctionne même
+     * IMPORTANT : la vérification directe de app.js?v=peremptions-20261031-v5 fonctionne même
      * si le Service Worker n'est pas disponible ou rencontre un problème.
      * C'est ce qui permet d'afficher le bouton de mise à jour après une
-     * simple modification de app.js?v=retour-coffres-test-v2 sur GitHub.
+     * simple modification de app.js?v=peremptions-20261031-v5 sur GitHub.
      */
     async function verifierMaintenant() {
 
@@ -1965,7 +2144,7 @@ async function initialiserSystemeMiseAJourApplication() {
 
     /*
      * Le Service Worker reste un deuxième moyen de détecter une mise à jour,
-     * mais son absence ne bloque plus la vérification directe de app.js?v=retour-coffres-test-v2.
+     * mais son absence ne bloque plus la vérification directe de app.js?v=peremptions-20261031-v5.
      */
     if (!("serviceWorker" in navigator)) {
         return;
@@ -1973,7 +2152,7 @@ async function initialiserSystemeMiseAJourApplication() {
 
     navigator.serviceWorker.addEventListener(
         "controllerchange",
-        function () {
+        async function () {
 
             if (rechargementApresMiseAJourEnCours) {
 
@@ -1992,6 +2171,13 @@ async function initialiserSystemeMiseAJourApplication() {
                 window.location.replace(
                     url.toString()
                 );
+                return;
+            }
+
+            if (miseAJourApplicationDisponible &&
+                !await verifierNouvelleVersionAppJs() &&
+                !inscriptionServiceWorkerApplication?.waiting) {
+                masquerBandeauMiseAJourApplication();
             }
 
         }
@@ -2235,6 +2421,7 @@ function utilisateurAPermission(
     if (personnelles && typeof personnelles === "object" && typeof personnelles[permission] === "boolean") {
         return personnelles[permission] === true;
     }
+    if (permission === "acces_travail_equipe") return role?.acces_travail_equipe !== false;
     return Boolean(role && role[permission] === true);
 }
 
@@ -2243,6 +2430,13 @@ function verifierPermissionOuRetourAccueil(
     permission,
     message
 ) {
+
+    // Une ancienne navigation ne doit ni ouvrir une rubrique ni remplacer
+    // le formulaire tant que l'authentification n'est pas terminée.
+    if (!utilisateurConnecte?.id || !profilUtilisateurConnecte ||
+        document.body.classList.contains("mode-connexion")) {
+        return false;
+    }
 
     if (
         utilisateurAPermission(
@@ -2333,6 +2527,8 @@ async function chargerProfilUtilisateurDepuisSupabase(
                     acces_entretien_individuel_admin,
                     acces_admin_menage,
                     acces_admin_travail_equipe,
+                    acces_validation_chef_garde,
+                    acces_travail_equipe,
                     acces_admin_heures,
                     acces_envoi_mail
                 )
@@ -3050,6 +3246,13 @@ function initialiserStyleConnexion() {
 }
 
 function afficherConnexion() {
+    // Invalider les retours de l'ancien écran / compte avant la connexion.
+    ++generationRetourNavigation;
+    historiqueNavigationApplication.length=0;
+    etatNavigationCourante=null;
+    actionOuvertureNavigation=null;
+    restaurationNavigationEnCours=false;
+    proprietaireHistoriqueNavigation='';
 
     initialiserStyleConnexion();
 
@@ -3794,7 +3997,7 @@ async function afficherProfilUtilisateur() {
             </section>
 
 
-            
+            <section class="profil-carte"><h3>Environnement de test</h3><p>Admin et Pilotage non connectés.</p></section>
 
 
             <button
@@ -3960,7 +4163,7 @@ async function rafraichirNotificationsProfil() {
 
         if (texte) {
             texte.textContent =
-                "Non disponible sur cet appareil";
+                "Désactivé dans la version Test";
         }
 
         return;
@@ -4046,210 +4249,7 @@ async function changerNotificationsProfil(
 }
 
 
-async function changerMonMotDePasse() {
-
-    if (!navigator.onLine) {
-
-        alert(
-            "⚠️ Une connexion Internet est nécessaire pour changer le mot de passe."
-        );
-
-        return;
-
-    }
-
-
-    const ancien =
-        String(
-            document.getElementById(
-                "profil-ancien-mdp"
-            )?.value || ""
-        );
-
-    const nouveau =
-        String(
-            document.getElementById(
-                "profil-nouveau-mdp"
-            )?.value || ""
-        );
-
-    const confirmation =
-        String(
-            document.getElementById(
-                "profil-confirmation-mdp"
-            )?.value || ""
-        );
-
-
-    if (
-        !ancien ||
-        !nouveau ||
-        !confirmation
-    ) {
-
-        alert(
-            "⚠️ Remplis les trois champs."
-        );
-
-        return;
-
-    }
-
-
-    if (
-        nouveau !==
-        confirmation
-    ) {
-
-        alert(
-            "⚠️ Les deux nouveaux mots de passe ne correspondent pas."
-        );
-
-        return;
-
-    }
-
-
-    if (
-        nouveau.length < 4
-    ) {
-
-        alert(
-            "⚠️ Le nouveau mot de passe doit contenir au moins 4 caractères."
-        );
-
-        return;
-
-    }
-
-
-    if (
-        ancien ===
-        nouveau
-    ) {
-
-        alert(
-            "⚠️ Le nouveau mot de passe doit être différent de l'ancien."
-        );
-
-        return;
-
-    }
-
-
-    try {
-
-        const supabase =
-            await assurerBibliothequeSupabaseDisponible();
-
-
-        if (!supabase) {
-            throw new Error(
-                "Supabase n'est pas disponible."
-            );
-        }
-
-
-        const identifiant =
-            (await supabase.auth.getUser()).data?.user?.email || profilUtilisateurConnecte.identifiant;
-
-
-        let {
-            error: erreurVerification
-        } =
-            await supabase.auth
-                .signInWithPassword({
-                    email:
-                        construireEmailTechnique(
-                            identifiant
-                        ),
-                    password:
-                        ancien
-                });
-
-        if (
-            erreurVerification &&
-            String(ancien).length < 6
-        ) {
-            const verificationAlternative =
-                await supabase.auth
-                    .signInWithPassword({
-                        email:
-                            construireEmailTechnique(
-                                identifiant
-                            ),
-                        password:
-                            preparerMotDePasseSupabase(
-                                ancien
-                            )
-                    });
-
-            erreurVerification =
-                verificationAlternative.error;
-        }
-
-
-        if (erreurVerification) {
-
-            alert(
-                "❌ L'ancien mot de passe est incorrect."
-            );
-
-            return;
-
-        }
-
-
-        const {
-            error: erreurModification
-        } =
-            await supabase.auth
-                .updateUser({
-                    password:
-                        preparerMotDePasseSupabase(nouveau)
-                });
-
-
-        if (erreurModification) {
-            throw erreurModification;
-        }
-
-
-        document.getElementById(
-            "profil-ancien-mdp"
-        ).value = "";
-
-        document.getElementById(
-            "profil-nouveau-mdp"
-        ).value = "";
-
-        document.getElementById(
-            "profil-confirmation-mdp"
-        ).value = "";
-
-
-        alert(
-            "✅ Code modifié."
-        );
-
-    } catch (erreur) {
-
-        console.error(
-            "Changement mot de passe :",
-            erreur
-        );
-
-        alert(
-            "⚠️ " +
-            traduireErreurAuthentification(
-                erreur?.message ||
-                "Impossible de changer le code pour le moment."
-            )
-        );
-
-    }
-
-}
+async function changerMonMotDePasse() { alert("Changement de mot de passe désactivé dans Test pour éviter les mails automatiques. Utilise le compte de test existant."); }
 
 
 /* =========================================================
@@ -4341,20 +4341,7 @@ async function obtenirSessionPrincipaleValide(client){
     finally { if (validationsSessionPrincipale.get(client) === verification) validationsSessionPrincipale.delete(client); }
 }
 async function appelerFonctionPrincipale(client,nom,options={}){
-    throw new Error("Service externe désactivé dans la version Test : " + nom);
-/*
-    const session=await obtenirSessionPrincipaleValide(client);
-    const invoquer=session=>client.functions.invoke(nom,{
-        ...options,headers:{...options.headers,Authorization:"Bearer "+session.access_token}
-    });
-    let resultat=await invoquer(session);
-    if(Number(resultat.error?.context?.status)===401){
-        let nouvelle=await obtenirSessionPrincipaleValide(client);
-        if(nouvelle.access_token===session.access_token)nouvelle=await renouvelerSessionPrincipale(client);
-        resultat=await invoquer(nouvelle);
-    }
-    return resultat;
-*/
+ throw new Error("Services externes désactivés dans la version Test : " + nom);
 }
 // All authenticated REST / RPC / storage / Edge requests use a current session.
 // Auth endpoints are excluded to avoid recursive refresh or lock deadlocks.
@@ -4490,7 +4477,8 @@ window.addEventListener("online",entretenirSessionPrincipale);
 async function envoyerNotificationPush(
     titre,
     message,
-    typeNotification = "generale"
+    typeNotification = "generale",
+    destinataires = null
 ) {
 
     if (!navigator.onLine) {
@@ -4531,7 +4519,8 @@ async function envoyerNotificationPush(
                     type_notification:
                         String(
                             typeNotification || "generale"
-                        )
+                        ),
+                    ...(destinataires === null ? {} : { destinataires })
                 }
             }
         );
@@ -4649,7 +4638,7 @@ async function migrerRetoursVersJournalStock(sb) {
         if (!data) {
             const lignes = lireJournalStock();
             for (const c of retour.consommations || []) {
-                if(c.sansStockPharmacie || materiels.find(m=>String(m.id)===String(c.materielId))?.gere_stock_pharmacie===false) continue;
+                if(c.depassementStock || c.sansStockPharmacie || materiels.find(m=>String(m.id)===String(c.materielId))?.gere_stock_pharmacie===false) continue;
                 const quantite = Number(c.quantite);
                 const origine = String(retour.id) + ":" + String(c.materielId);
                 if (Number.isSafeInteger(quantite) && quantite > 0 && !lignes.some(x => x.origine === origine))
@@ -4749,36 +4738,10 @@ async function resoudreComptageStock(id) {
     reprendreHorsConnexionMaintenant();
 }
 function mettreNotificationStockEnAttente(notification) {
-    if (!notification?.operationId) return;
-    const liste = chargerNotificationsStockEnAttente();
-    if (!liste.some(x => x.id === notification.id)) liste.push(notification);
-    sauvegarderNotificationsStockEnAttente(liste);
+ return; // Les mouvements de stock restent enregistrés dans Test.
 }
 async function envoyerNotificationsStockEnAttente() {
-    return;
-    if (envoiNotificationsStockEnCours || !navigator.onLine || !utilisateurConnecte?.id) return;
-    envoiNotificationsStockEnCours = true;
-    try {
-        const sb = await assurerBibliothequeSupabaseDisponible();
-        if (!sb) return;
-        const session = await obtenirSessionPrincipaleValide(sb);
-        const uid = String(utilisateurConnecte.id);
-        if (String(session.user?.id) !== uid) return;
-        for (const notification of chargerNotificationsStockEnAttente()) {
-            // Les anciennes notifications locales n'ont aucune preuve serveur :
-            // on ne les réémet pas après une mise à jour ou un réapprovisionnement.
-            if (notification.operationId && notification.utilisateurId !== uid) continue;
-            if (notification.operationId) {
-                const {data,error} = await appelerFonctionPrincipale(sb, "pharmacie-notifications", {
-                    body:{operation_id:notification.operationId}
-                });
-                if (error) throw error;
-                if (!data?.ok) throw new Error("L'alerte reste en attente d'envoi.");
-            }
-            sauvegarderNotificationsStockEnAttente(chargerNotificationsStockEnAttente().filter(x => x.id !== notification.id));
-        }
-    } catch (e) { console.warn("Vérification des alertes différée.", e); }
-    finally { envoiNotificationsStockEnCours = false; }
+ return; // Aucun envoi push ni reprise automatique dans Test.
 }
 
 function preparerNotificationStock(materiel, ancienStock, reference = null) {
@@ -4818,14 +4781,7 @@ function convertirCleVapidEnUint8Array(cleBase64) {
 
 
 function notificationsWebPushDisponibles() {
-    return false;
-
-    return (
-        "serviceWorker" in navigator &&
-        "PushManager" in window &&
-        "Notification" in window
-    );
-
+ return false;
 }
 
 
@@ -5009,73 +4965,7 @@ async function rafraichirEtatBoutonNotifications() {
 async function enregistrerAbonnementPushSupabase(
     abonnement
 ) {
-
-    const supabase =
-        await assurerBibliothequeSupabaseDisponible();
-
-    if (!supabase) {
-
-        throw new Error(
-            "Supabase n'est pas disponible."
-        );
-
-    }
-
-
-    const json =
-        abonnement.toJSON();
-
-    const endpoint =
-        json.endpoint ||
-        abonnement.endpoint;
-
-    const p256dh =
-        json.keys?.p256dh || "";
-
-    const auth =
-        json.keys?.auth || "";
-
-
-    if (
-        !endpoint ||
-        !p256dh ||
-        !auth
-    ) {
-
-        throw new Error(
-            "Abonnement Push incomplet."
-        );
-
-    }
-
-
-    const { error } =
-        await supabase
-            .from("push_subscriptions")
-            .upsert(
-                {
-                    endpoint: endpoint,
-                    p256dh: p256dh,
-                    auth: auth,
-                    user_agent:
-                        navigator.userAgent || "",
-                    user_id:
-                        utilisateurConnecte?.id || profilUtilisateurConnecte?.id || null,
-                    actif: true,
-                    updated_at:
-                        new Date().toISOString()
-                },
-                {
-                    onConflict: "endpoint"
-                }
-            );
-
-
-    if (error) {
-        throw error;
-    }
-    await associerHistoriqueNotifications(abonnement, utilisateurConnecte?.id || profilUtilisateurConnecte?.id);
-
+ throw new Error("Abonnement push désactivé en version Test.");
 }
 
 
@@ -5091,139 +4981,7 @@ async function synchroniserAbonnementPushUtilisateurConnecte() {
 }
 
 async function activerNotificationsPush() {
-    alert("Les notifications externes sont désactivées dans cette version de test.");return;
-
-    if (activationNotificationsEnCours) {
-        return;
-    }
-
-
-    if (!navigator.onLine) {
-
-        alert(
-            "⚠️ Une connexion Internet est nécessaire pour activer les notifications."
-        );
-
-        return;
-    }
-
-
-    if (!notificationsWebPushDisponibles()) {
-
-        alert(
-            "⚠️ Les notifications Push ne sont pas disponibles sur ce navigateur."
-        );
-
-        return;
-    }
-
-
-    /*
-     * Sur iPhone/iPad, Web Push fonctionne pour une PWA
-     * ajoutée à l'écran d'accueil.
-     */
-    if (
-        estAppareilIOS() &&
-        !estPwaInstallee()
-    ) {
-
-        alert(
-            "📱 Sur iPhone/iPad, ouvre CIS Le Chesne depuis l’icône ajoutée à l’écran d’accueil pour activer les notifications."
-        );
-
-        return;
-    }
-
-
-    activationNotificationsEnCours =
-        true;
-
-    await rafraichirEtatBoutonNotifications();
-
-
-    try {
-
-        let autorisation =
-            Notification.permission;
-
-
-        if (autorisation === "default") {
-
-            autorisation =
-                await Notification.requestPermission();
-
-        }
-
-
-        if (autorisation !== "granted") {
-
-            if (autorisation === "denied") {
-
-                alert(
-                    "🔕 Les notifications ont été refusées. Tu pourras les autoriser plus tard dans les réglages de ton appareil."
-                );
-
-            }
-
-            return;
-        }
-
-
-        const inscription =
-            await navigator.serviceWorker.ready;
-
-
-        let abonnement =
-            await inscription
-                .pushManager
-                .getSubscription();
-
-
-        if (!abonnement) {
-
-            abonnement =
-                await inscription
-                    .pushManager
-                    .subscribe({
-                        userVisibleOnly: true,
-                        applicationServerKey:
-                            convertirCleVapidEnUint8Array(
-                                VAPID_PUBLIC_KEY
-                            )
-                    });
-
-        }
-
-
-        await enregistrerAbonnementPushSupabase(
-            abonnement
-        );
-
-
-        alert(
-            "✅ Notifications activées sur cet appareil."
-        );
-
-    } catch (erreur) {
-
-        console.error(
-            "Activation notifications impossible :",
-            erreur
-        );
-
-        alert(
-            "⚠️ Impossible d'activer les notifications pour le moment."
-        );
-
-    } finally {
-
-        activationNotificationsEnCours =
-            false;
-
-        await rafraichirEtatBoutonNotifications();
-
-    }
-
+ alert("Notifications push désactivées en version Test.");
 }
 
 
@@ -5451,7 +5209,13 @@ function normaliserMateriel(materiel, index) {
             cats,
 
         gere_stock_pharmacie: m.gere_stock_pharmacie !== false,
+        autoriser_depassement_stock: m.autoriser_depassement_stock === true,
         inventaire_vsav_materiel_id: m.inventaire_vsav_materiel_id || null,
+        autres_inventaire_vsav_materiel_ids: Array.isArray(m.autres_inventaire_vsav_materiel_ids) ? m.autres_inventaire_vsav_materiel_ids : [],
+        peut_laisser_hopital: m.peut_laisser_hopital === true,
+        masquer_inventaire: m.masquer_inventaire === true,
+        mots_cles: lireMotsClesMateriel(m.mots_cles),
+        suivi_niveau: m.suivi_niveau === true,
 
         stock:
             Math.max(
@@ -5559,6 +5323,9 @@ function normaliserIntervention(intervention) {
 
                     materielId:
                         consommation.materielId,
+                    sansStockPharmacie: consommation.sansStockPharmacie === true,
+                    depassementStock: consommation.depassementStock === true,
+                    emplacementsManquants: consommation.emplacementsManquants || [],
 
                     materiel:
                         String(
@@ -6586,35 +6353,12 @@ async function synchroniserApresModification() {
 
         }
 
-        // Une fois l'envoi terminé, on relit immédiatement la base centrale.
-        // Cela évite qu'un iPhone/iPad garde une ancienne copie locale.
-        etapeSynchronisationPharmacie="Relecture après envoi confirmé";
-        const donnees =
-            await recupererDonneesSupabase();
-
-        synchronisationSupabaseEnCours = true;
-
-        try {
-
-            await appliquerDonneesSupabaseLocalement(
-                donnees
-            );
-
-        } finally {
-
-            synchronisationSupabaseEnCours = false;
-
-        }
-
+        // Le serveur a confirmé les écritures : ne pas bloquer la validation
+        // par une relecture complète (coûteuse en faible réseau).
+        // Les lectures restent gérées par la synchronisation de navigation.
         synchronisationSupabaseActive = true;
-
-        // Cette actualisation n'a lieu qu'après une validation utilisateur,
-        // jamais pendant la saisie d'un formulaire.
-        rafraichirAffichageApresSynchronisation();
-
-        console.log(
-            "✅ Modification synchronisée avec Supabase."
-        );
+        derniereSynchronisationNavigation = 0;
+        console.log("Modification confirmée par Supabase ; actualisation différée.");
 
         return true;
 
@@ -6758,7 +6502,7 @@ function obtenirClientSupabase() {
             return null;
         }
 
-        if (!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) {
+        if (window.SUPABASE_URL !== "https://dgrslldvxkshepuxylds.supabase.co" || !window.SUPABASE_ANON_KEY) {
             console.warn("Supabase non configuré : URL ou clé publique absente.");
             return null;
         }
@@ -6766,7 +6510,7 @@ function obtenirClientSupabase() {
         clientSupabase = window.supabase.createClient(
             window.SUPABASE_URL,
             window.SUPABASE_ANON_KEY,
-            {auth:{persistSession:true,autoRefreshToken:true},global:{fetch:requeteSupabaseAuthentifiee,headers:{"x-client-info":"cis-principale"}}}
+            {auth:{persistSession:true,autoRefreshToken:true},global:{fetch:requeteSupabaseAuthentifiee,headers:{"x-client-info":"cis-test"}}}
         );
 
         return clientSupabase;
@@ -6810,7 +6554,13 @@ function empreinteMetadonneesMateriel(materiel) {
         id: String(materiel.id), nom: String(materiel.nom || "Matériel"),
         reference: String(materiel.reference || ""), description: String(materiel.description || ""),
         gere_stock_pharmacie: materiel.gere_stock_pharmacie !== false,
+        autoriser_depassement_stock: materiel.autoriser_depassement_stock === true,
         inventaire_vsav_materiel_id: materiel.inventaire_vsav_materiel_id || null,
+        autres_inventaire_vsav_materiel_ids: Array.isArray(materiel.autres_inventaire_vsav_materiel_ids) ? materiel.autres_inventaire_vsav_materiel_ids : [],
+        peut_laisser_hopital: materiel.peut_laisser_hopital === true,
+        masquer_inventaire: materiel.masquer_inventaire === true,
+        mots_cles: lireMotsClesMateriel(materiel.mots_cles),
+        suivi_niveau: materiel.suivi_niveau === true,
         minimum: Math.max(0, Math.floor(Number(materiel.minimum || 0))),
         emplacement: String(materiel.emplacement || "")
     });
@@ -6903,7 +6653,7 @@ async function recupererDonneesSupabase() {
         supabase.from("categories").select("id,nom,parent_id,ordre"),
         supabase
             .from("materiels")
-            .select("id,nom,reference,description,stock,minimum,emplacement,gere_stock_pharmacie,inventaire_vsav_materiel_id"),
+            .select("id,nom,reference,description,stock,minimum,emplacement,gere_stock_pharmacie,autoriser_depassement_stock,inventaire_vsav_materiel_id,autres_inventaire_vsav_materiel_ids,peut_laisser_hopital,masquer_inventaire,mots_cles,suivi_niveau"),
         supabase
             .from("materiel_categories")
             .select("materiel_id,categorie_id"),
@@ -6912,7 +6662,7 @@ async function recupererDonneesSupabase() {
             .select("id,date,numero,created_by,created_by_prenom,created_by_nom,created_at"),
         supabase
             .from("consommations")
-            .select("id,intervention_id,materiel_id,materiel_nom,quantite,sans_stock_pharmacie")
+            .select("id,intervention_id,materiel_id,materiel_nom,quantite,sans_stock_pharmacie,depassement_stock,emplacements_manquants")
     ]);
 
     resultats.forEach(function (resultat) {
@@ -7034,7 +6784,13 @@ function convertirDonneesSupabaseEnDonneesApplication(donnees) {
             description: String(materiel.description || ""),
             categories: listeCategories,
             gere_stock_pharmacie: materiel.gere_stock_pharmacie !== false,
+        autoriser_depassement_stock: materiel.autoriser_depassement_stock === true,
             inventaire_vsav_materiel_id: materiel.inventaire_vsav_materiel_id || null,
+        autres_inventaire_vsav_materiel_ids: Array.isArray(materiel.autres_inventaire_vsav_materiel_ids) ? materiel.autres_inventaire_vsav_materiel_ids : [],
+        peut_laisser_hopital: materiel.peut_laisser_hopital === true,
+        masquer_inventaire: materiel.masquer_inventaire === true,
+        mots_cles: lireMotsClesMateriel(materiel.mots_cles),
+        suivi_niveau: materiel.suivi_niveau === true,
             stock: Math.max(0, Math.floor(Number(materiel.stock || 0))),
             minimum: Math.max(0, Math.floor(Number(materiel.minimum || 0))),
             emplacement: String(materiel.emplacement || ""),
@@ -7061,6 +6817,8 @@ function convertirDonneesSupabaseEnDonneesApplication(donnees) {
         consommationsParIntervention.get(interventionId).push({
             materielId: String(consommation.materiel_id),
             sansStockPharmacie: consommation.sans_stock_pharmacie === true,
+            depassementStock: consommation.depassement_stock === true,
+            emplacementsManquants: consommation.emplacements_manquants || [],
             materiel: String(consommation.materiel_nom || "Matériel"),
             quantite: Math.max(
                 0,
@@ -7366,6 +7124,9 @@ async function envoyerDonneesLocalesVersSupabase() {
     await migrerRetoursVersJournalStock(supabase);
     const ancienSnapshot = lireSnapshotSynchronisation();
 
+    const peutGererMateriel = utilisateurAPermission("acces_gestion_materiel") || utilisateurAPermission("acces_administration");
+    const peutAjouterMateriel = peutGererMateriel || utilisateurAPermission("acces_ajout_materiel");
+    const peutGererCategories = utilisateurAPermission("acces_gestion_categories") || utilisateurAPermission("acces_administration");
     const anciennesCategories = new Set(
         ancienSnapshot.categories.map(function (nom) {
             return String(nom).trim().toLowerCase();
@@ -7379,7 +7140,7 @@ async function envoyerDonneesLocalesVersSupabase() {
         .filter(Boolean);
 
     etapeSynchronisationPharmacie = "Enregistrement des catégories";
-    if (categoriesLocales.length > 0) {
+    if (peutGererCategories && categoriesLocales.length > 0) {
 
         const lignesCategories =
             categoriesLocales.filter(nom => !anciennesCategories.has(nom.toLowerCase())).map(function (nom) {
@@ -7429,14 +7190,20 @@ async function envoyerDonneesLocalesVersSupabase() {
             reference: String(materiel.reference || ""),
             description: String(materiel.description || ""),
             gere_stock_pharmacie: materiel.gere_stock_pharmacie !== false,
+        autoriser_depassement_stock: materiel.autoriser_depassement_stock === true,
             inventaire_vsav_materiel_id: materiel.inventaire_vsav_materiel_id || null,
+        autres_inventaire_vsav_materiel_ids: Array.isArray(materiel.autres_inventaire_vsav_materiel_ids) ? materiel.autres_inventaire_vsav_materiel_ids : [],
+        // Champ géré par les modifications explicites de fiche : ne pas écraser depuis le cache local.
+        masquer_inventaire: materiel.masquer_inventaire === true,
+        // Les mots-clés ne doivent pas être remplacés par une copie locale obsolète.
+        suivi_niveau: materiel.suivi_niveau === true,
             minimum: Math.max(0, Math.floor(Number(materiel.minimum || 0))),
             emplacement: String(materiel.emplacement || ""),
         };
 
     }).filter(ligne => ancienSnapshot.metadonneesMateriels?.[ligne.id] !== empreinteMetadonneesMateriel(ligne));
 
-    if (lignesMateriels.length > 0) {
+    if (peutAjouterMateriel && lignesMateriels.length > 0) {
         const idsConnus = new Set(ancienSnapshot.materiels.map(String));
         const nouvelles = lignesMateriels.filter(m => !idsConnus.has(m.id)).map(m => {
             const local = materiels.find(x => String(x.id) === m.id);
@@ -7447,6 +7214,7 @@ async function envoyerDonneesLocalesVersSupabase() {
             const creation = await supabase.from("materiels").upsert(nouvelles, {onConflict:"id", ignoreDuplicates:true});
             if (creation.error) throw creation.error;
         }
+        if (peutGererMateriel) {
         const resultatMateriels = await supabase
             .from("materiels")
             .upsert(lignesMateriels, { onConflict: "id" });
@@ -7454,11 +7222,13 @@ async function envoyerDonneesLocalesVersSupabase() {
         if (resultatMateriels.error) {
             throw resultatMateriels.error;
         }
+        }
 
     }
 
     etapeSynchronisationPharmacie = "Rattachement du matériel aux catégories";
     for (const materiel of materiels) {
+        if (!peutGererMateriel && !(peutAjouterMateriel && !ancienSnapshot.materiels.map(String).includes(String(materiel.id)))) continue;
 
         const idMateriel = String(materiel.id);
         if (ancienSnapshot.categoriesMateriels?.[idMateriel] === empreinteCategoriesMateriel(materiel)) continue;
@@ -7561,6 +7331,9 @@ async function envoyerDonneesLocalesVersSupabase() {
                 materiel_nom: String(
                     consommation.materiel || "Matériel"
                 ),
+                sans_stock_pharmacie: consommation.sansStockPharmacie === true,
+                depassement_stock: consommation.depassementStock === true,
+                emplacements_manquants: consommation.emplacementsManquants || [],
                 quantite: Math.max(
                     1,
                     Math.floor(
@@ -7643,7 +7416,7 @@ async function envoyerDonneesLocalesVersSupabase() {
             return estUUID(id) && !idsMaterielsActuels.has(String(id));
         });
 
-    if (idsMaterielsSupprimes.length > 0) {
+    if (peutGererMateriel && idsMaterielsSupprimes.length > 0) {
 
         const resultatSuppressionMateriels = await supabase
             .from("materiels")
@@ -7691,7 +7464,7 @@ async function envoyerDonneesLocalesVersSupabase() {
         return !nouvellesCategoriesMaj.has(nom);
     });
 
-    for (const ancienNom of categoriesSupprimees) {
+    for (const ancienNom of (peutGererCategories ? categoriesSupprimees : [])) {
 
         const resultatSuppressionCategorie = await supabase
             .from("categories")
@@ -7711,6 +7484,17 @@ async function envoyerDonneesLocalesVersSupabase() {
 
     etapeSynchronisationPharmacie = "Confirmation des mouvements de stock";
     await synchroniserJournalStock(supabase);
+    const idsDepassement = [...new Set(lignesConsommations.filter(c=>c.depassement_stock).map(c=>c.materiel_id))];
+    for (let i=0;i<idsDepassement.length;i+=100) {
+        const {data,error}=await supabase.from("materiels").select("id,stock").in("id",idsDepassement.slice(i,i+100));
+        if(error)throw error;
+        for(const ligne of data||[]){
+            const m=materiels.find(item=>String(item.id)===String(ligne.id));
+            if(m)m.stock=Number(ligne.stock);
+        }
+    }
+    if(idsDepassement.length) sauvegarderToutesLesDonnees();
+
     void envoyerNotificationsStockEnAttente();
 
     // A failed control stays in its own journal; do not resend old stocks solely
@@ -7718,6 +7502,7 @@ async function envoyerDonneesLocalesVersSupabase() {
     try { await synchroniserControlesPharmacieEnAttente(); }
     catch (e) { console.warn("Contrôles conservés en attente d’envoi automatique.", e); }
     enregistrerSnapshotSynchronisation();
+    void window.CISCompteurs?.actualiser(true);
 
 }
 
@@ -8245,7 +8030,7 @@ function optionsRaccourcisAccueil(){
  if(utilisateurAPermission("acces_admin_menage"))o.push({id:"menage_stock",libelle:"Ménage inventaire",icone:"📦",action:"afficherInventaireMenage()"},{id:"menage_admin",libelle:"Ménage admin",icone:"🧹",action:"afficherAdminMenageEquipe()"},{id:"inventaires_admin",libelle:"Inventaires véhicules enregistrés",icone:"🚒",action:"afficherAdminInventairesEquipe()"});
  if(utilisateurAPermission("acces_admin_heures"))o.push({id:"heures_admin",libelle:"Historique des heures",icone:"⏱️",action:"afficherHistoriqueHeuresEquipe()"});
  if(utilisateurAccesAdministratifCentral())o.push({id:"equipe_admin",libelle:"Administratif",icone:"⚙️",action:"afficherAdministratifCaserne()"});
- o.push({id:'travail_equipe',libelle:'Travail de l’équipe',icone:'✓',action:'CISTravail.ouvrir()'});
+ if(utilisateurAPermission('acces_travail_equipe'))o.push({id:'travail_equipe',libelle:'Travail de l’équipe',icone:'✓',action:'CISTravail.ouvrir()'});
  if(utilisateurAPermission("acces_archives"))o.push({id:"pharma_archives",libelle:"Archives pharmacie",icone:"📁",action:"afficherArchivesHistorique()"});
  if(utilisateurAPermission("acces_reapprovisionnement"))o.push({id:"pharma_reappro",libelle:"Réapprovisionnement pharmacie",icone:"📦",action:"afficherReapprovisionnementAdministration()"});
  if(utilisateurPeutExporterPharmaciePDF())o.push({id:"pharma_tracabilite",libelle:"Fiches Meducore et VSAV",icone:"📄",action:"afficherArchivesControlesPharmacie()"});
@@ -8347,6 +8132,8 @@ function obtenirRubriquesCaserne() {
 }
 
 function utilisateurPeutVoirRubriqueCaserne(rubrique) {
+    if (!rubrique) return false;
+    if (utilisateurEstSPVAdmin() || utilisateurAPermission(rubrique[3])) return true;
     if (!utilisateurAPermission("acces_espace_caserne")) return false;
     if (rubrique[0] === "amical" && utilisateurAPermission("acces_amical_membre")) return true;
     return utilisateurAPermission(rubrique[2]) || utilisateurAPermission(rubrique[3]);
@@ -8372,6 +8159,10 @@ function navigationCaserne(active) {
 
 function obtenirOngletsPharmacieAccessibles() {
     const onglets = [];
+    if (profilUtilisateurConnecte) onglets.push({
+        libelle:"Suivi matériel", aide:"Hôpital, réarmement et surveillance",
+        icone:"▤", action:"CISSuiviMateriel.ouvrir()"
+    });
 
     if (utilisateurAPermission("acces_inventaire")) {
         onglets.push({
@@ -8895,6 +8686,105 @@ function iconePDFHTML() {
     </svg>`;
 }
 
+function creerFicheEvenementPDF(PDF, publication) {
+    const doc = new PDF({orientation:"portrait", unit:"mm", format:"a4"});
+    const couleurs = {bleu:[36,61,83], texte:[29,52,72], gris:[110,119,130], fond:[242,246,249], ligne:[220,226,232]};
+    const type = obtenirLibelleTypeCaserne(publication.type_publication);
+    const titre = publication.titre || obtenirConfigurationPublicationCaserne(publication.type_publication).titre;
+    const txt = valeur => texteCompatiblePDF(String(valeur || ""));
+    let y;
+    function entete() {
+        doc.setTextColor(...couleurs.texte);
+        doc.setFont("helvetica","bold"); doc.setFontSize(10);
+        doc.text("CIS LE CHESNE",14,19);
+        doc.setFontSize(8); doc.text("FICHE ÉVÉNEMENT",196,19,{align:"right"});
+        doc.setDrawColor(...couleurs.ligne); doc.line(14,24,196,24);
+        y=32;
+    }
+    function place(hauteur) {
+        if (y+hauteur>276) {doc.addPage(); entete();}
+    }
+    function paragraphe(texte, taille=10, gras=false, couleur=couleurs.texte, largeur=172, x=19) {
+        doc.setFont("helvetica",gras?"bold":"normal"); doc.setFontSize(taille);
+        const lignes=doc.splitTextToSize(txt(texte),largeur);
+        const pas=taille*0.45;
+        for(const ligne of lignes) {
+            place(pas+2);
+            doc.setFont("helvetica",gras?"bold":"normal");doc.setFontSize(taille);
+            doc.setTextColor(...couleur);doc.text(ligne,x,y);y+=pas;
+        }
+    }
+    function bandeau(libelle) {
+        place(18);doc.setFillColor(...couleurs.bleu);doc.roundedRect(14,y,182,9,1.5,1.5,"F");
+        doc.setFont("helvetica","bold");doc.setFontSize(9);doc.setTextColor(255,255,255);
+        doc.text(txt(libelle),18,y+6);y+=15;
+    }
+    entete();
+    paragraphe(titre,16,true,couleurs.texte,182,14);y+=4;
+    const infos=[["TYPE",type]];
+    if(publication.sous_type)infos.push(["SOUS-TYPE",publication.sous_type]);
+    if(publication.date_preparation)infos.push(["DATE DE PRÉPARATION",formaterDateHeureCaserne(publication.date_preparation)]);
+    if(publication.date_evenement)infos.push(["DATE DE L'ÉVÉNEMENT",formaterDateHeureCaserne(publication.date_evenement)]);
+    for(let index=0; index<infos.length; index+=2) {
+        const cellules=infos.slice(index,index+2).map(([libelle,valeur])=>{
+            doc.setFont("helvetica","normal");doc.setFontSize(10);
+            return {libelle,lignes:doc.splitTextToSize(txt(valeur),80)};
+        });
+        const total=Math.max(...cellules.map(c=>c.lignes.length));
+        // Split exceptionally long metadata across pages as well.
+        for(let offset=0;offset<total;offset+=30){
+            const nombre=Math.min(30,total-offset),hauteur=12+nombre*4.5;
+            place(hauteur+2);doc.setFillColor(...couleurs.fond);doc.roundedRect(14,y,182,hauteur,2,2,"F");
+            cellules.forEach((cellule,colonne)=>{
+                const x=19+colonne*91;
+                doc.setFont("helvetica","bold");doc.setFontSize(7);doc.setTextColor(...couleurs.gris);
+                doc.text(txt(cellule.libelle),x,y+5);
+                doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(...couleurs.texte);
+                const extrait=cellule.lignes.slice(offset,offset+30);
+                extrait.forEach((ligne,i)=>doc.text(ligne,x,y+12+i*4.5));
+            });y+=hauteur+2;
+        }
+    }
+    y+=5;
+    if(publication.description){bandeau("INFORMATIONS");paragraphe(publication.description);y+=8;}
+    const reponses=Array.isArray(publication.reponses)?publication.reponses:[];
+    const parties=[
+        {titre:"PRÉPARATION",contexte:"preparation",date:publication.date_preparation,actif:!!publication.date_preparation},
+        {titre:"ÉVÉNEMENT",contexte:"evenement",date:publication.date_evenement,actif:publication.demande_reponse||reponses.some(r=>r.contexte==="evenement")}
+    ].filter(p=>p.actif);
+    for(const partie of parties){
+        const presents=reponses.filter(r=>r.contexte===partie.contexte&&r.reponse==="present")
+            .map(r=>[r.user_prenom,r.user_nom].filter(Boolean).join(" ")||"Utilisateur")
+            .sort((a,b)=>a.localeCompare(b,"fr",{sensitivity:"base"}));
+        place(38);bandeau(partie.titre+" — PERSONNES PRÉSENTES");
+        paragraphe(`${presents.length} personne${presents.length>1?"s":""} présente${presents.length>1?"s":""}`,10,true);
+        if(partie.date)paragraphe(formaterDateHeureCaserne(partie.date),9,false,couleurs.gris);
+        y+=4;
+        if(!presents.length){paragraphe("Aucune personne présente enregistrée.",9,false,couleurs.gris);y+=6;}
+        presents.forEach((nom,index)=>{
+            doc.setFont("helvetica","normal");doc.setFontSize(10);
+            const lignes=doc.splitTextToSize(txt(nom),158);
+            // Normal names use one compact row; unusually long names wrap safely.
+            for(let i=0;i<lignes.length;i++){
+                if(y+10>276){doc.addPage();entete();bandeau(partie.titre+" — PERSONNES PRÉSENTES (SUITE)");}
+                doc.setFillColor(247,249,251);doc.roundedRect(14,y,182,9,1.5,1.5,"F");
+                doc.setFillColor(26,135,80);doc.roundedRect(16,y+1.5,1.6,6,0.7,0.7,"F");
+                doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(...couleurs.gris);
+                if(i===0)doc.text(String(index+1),22,y+6);
+                doc.setFontSize(10);doc.setTextColor(...couleurs.texte);doc.text(lignes[i],32,y+6);y+=11;
+            }
+        });y+=5;
+    }
+    const pages=doc.getNumberOfPages();
+    for(let page=1;page<=pages;page++){
+        doc.setPage(page);doc.setDrawColor(...couleurs.ligne);doc.line(14,282,196,282);
+        doc.setFont("helvetica","normal");doc.setFontSize(7);doc.setTextColor(...couleurs.gris);
+        doc.text("CIS LE CHESNE | DOCUMENT DE SUIVI",14,288);
+        doc.text(`Page ${page} / ${pages}`,196,288,{align:"right"});
+    }
+    return doc;
+}
+
 async function exporterPublicationCasernePDF(publicationId, modeMail=false) {
     const publication = window.__publicationsCaserneParId?.[publicationId];
     if (!publication) {
@@ -8911,95 +8801,9 @@ async function exporterPublicationCasernePDF(publicationId, modeMail=false) {
 
     try {
         const jsPDF = await obtenirBibliothequesPDF();
-        const doc = new jsPDF({orientation:"portrait", unit:"mm", format:"a4"});
-        const c = couleurPDF();
         const type = obtenirLibelleTypeCaserne(publication.type_publication);
         const titre = publication.titre || obtenirConfigurationPublicationCaserne(publication.type_publication).titre;
-        let y = ajouterEntetePDF(doc, "FICHE EVENEMENT", `${type} - document de suivi`);
-
-        doc.setTextColor(...c.texte);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(16);
-        const titreLignes = doc.splitTextToSize(texteCompatiblePDF(titre), 180);
-        doc.text(titreLignes, 14, y);
-        y += titreLignes.length * 6 + 2;
-
-        const infos = [];
-        if (publication.date_evenement) infos.push(["Date de l'evenement", formaterDateHeureCaserne(publication.date_evenement)]);
-        infos.push(["Type", type]);
-        if (publication.sous_type) infos.push(["Sous-type", publication.sous_type]);
-        if (publication.description) infos.push(["Informations", publication.description]);
-
-        doc.autoTable({
-            startY: y,
-            body: infos.map(l => [texteCompatiblePDF(l[0]), texteCompatiblePDF(l[1])]),
-            theme: "plain",
-            margin: {left:14, right:14},
-            styles: {font:"helvetica", fontSize:9, cellPadding:2.4, textColor:c.texte, valign:"top"},
-            columnStyles: {0:{fontStyle:"bold", cellWidth:42, textColor:c.principal}, 1:{cellWidth:"auto"}},
-            didDrawCell: function(data) {
-                if (data.column.index === 0) {
-                    doc.setDrawColor(...c.ligne);
-                    doc.line(data.cell.x, data.cell.y + data.cell.height, data.cell.x + data.cell.width, data.cell.y + data.cell.height);
-                }
-            }
-        });
-        y = doc.lastAutoTable.finalY + 7;
-
-        const reponses = Array.isArray(publication.reponses) ? publication.reponses : [];
-        const listes = [
-            {
-                titre: "EVENEMENT",
-                date: publication.date_evenement,
-                contexte: "evenement",
-                actif: publication.demande_reponse || reponses.some(r => r.contexte === "evenement")
-            },
-            {
-                titre: "PREPARATION",
-                date: publication.date_preparation,
-                contexte: "preparation",
-                actif: !!publication.date_preparation
-            }
-        ].filter(x => x.actif);
-
-        for (const partie of listes) {
-            const presents = reponses
-                .filter(r => r.contexte === partie.contexte && r.reponse === "present")
-                .map(r => [r.user_prenom, r.user_nom].filter(Boolean).join(" ") || "Utilisateur")
-                .sort((a,b) => a.localeCompare(b, "fr", {sensitivity:"base"}));
-
-            if (y > 245) {
-                doc.addPage();
-                y = ajouterEntetePDF(doc, "FICHE EVENEMENT", texteCompatiblePDF(titre));
-            }
-
-            doc.setFillColor(...(partie.contexte === "preparation" ? c.sombre : c.principal));
-            doc.roundedRect(14, y, 182, 13, 2, 2, "F");
-            doc.setTextColor(...c.blanc);
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(11);
-            doc.text(texteCompatiblePDF(partie.titre), 19, y + 5.3);
-            doc.setFontSize(8.5);
-            const datePartie = partie.date ? formaterDateHeureCaserne(partie.date) : "Date non renseignee";
-            doc.text(texteCompatiblePDF(datePartie), 19, y + 10);
-            doc.text(`${presents.length} present${presents.length > 1 ? "s" : ""}`, 191, y + 7.5, {align:"right"});
-            y += 16;
-
-            const lignes = presents.length ? presents.map((nom, index) => [String(index + 1), texteCompatiblePDF(nom)]) : [["", "Aucune personne presente enregistree"]];
-            doc.autoTable({
-                startY: y,
-                head: [["#", "PERSONNES PRESENTES"]],
-                body: lignes,
-                theme: "grid",
-                margin: {left:14, right:14, bottom:20},
-                headStyles: {fillColor:c.clair, textColor:c.principal, fontStyle:"bold", lineColor:c.ligne, lineWidth:.2},
-                styles: {font:"helvetica", fontSize:9, textColor:c.texte, cellPadding:2.6, lineColor:c.ligne, lineWidth:.15},
-                columnStyles: {0:{cellWidth:12, halign:"center", textColor:c.gris}, 1:{cellWidth:"auto"}}
-            });
-            y = doc.lastAutoTable.finalY + 8;
-        }
-
-        ajouterPiedDePagePDF(doc);
+        const doc = creerFicheEvenementPDF(jsPDF, publication);
         if(modeMail)return pieceJointeDocumentMail(doc.output("blob"), nomFichierPDF(`${type}-${titre}`));
         await enregistrerPDFSansApercuNavigateur(doc, nomFichierPDF(`${type}-${titre}`));
     } catch (erreur) {
@@ -9423,19 +9227,19 @@ function cartePublicationCaserne(p, options = {}) {
     const rappelAuto = !estPasse && p.notification_auto && p.date_evenement ? `<span class="caserne-badge-visibilite">Rappel ${echapperHTML(libelleDelaiNotificationCaserne(p.notification_delai_minutes))} avant</span>` : "";
     const classeType = ` caserne-type-${String(p.type_publication || "autre").replace(/[^a-z0-9_-]/gi, "-")}`;
 
-    return `<article class="caserne-actu-card${classeType}${classeReponse}${classePasse}">
+    return `<article data-compteur-publication="${echapperHTML(p.id)}" class="caserne-actu-card${classeType}${classeReponse}${classePasse}">
         <div class="caserne-actu-meta"><span>${echapperHTML(obtenirLibelleTypeCaserne(p.type_publication))}</span>${p.date_evenement ? `<time>${echapperHTML(formaterDateHeureCaserne(p.date_evenement))}</time>` : ""}</div>
         <div class="caserne-badges-publication">${sousType}${visibilite}${rappelAuto}</div>
         <h2>${echapperHTML(titre)}</h2>
         ${p.description ? `<p>${echapperHTML(p.description).replaceAll("\n","<br>")}</p>` : ""}
         ${photos.length ? `<div class="caserne-photos">${photos.map(ph => `<button type="button" onclick='ouvrirPhotoCaserne(${JSON.stringify(ph.photo_url)})'><img src="${echapperHTML(ph.photo_url || "")}" alt="Photo de la publication"></button>`).join("")}</div>` : ""}
-        ${p.demande_reponse ? (estPasse ? blocReponsePublicationPasseeCaserne(p,"evenement","Réponses pour l’événement") : blocReponsePublicationCaserne(p,"evenement","Réponse pour l'événement",retour)) : ""}
         ${p.date_preparation ? `<div class="caserne-preparation-bloc"><strong>Préparation</strong><span>${echapperHTML(formaterDateHeureCaserne(p.date_preparation))}</span>${p.demande_reponse_preparation ? (estPasse ? blocReponsePublicationPasseeCaserne(p,"preparation","Réponses pour la préparation") : blocReponsePublicationCaserne(p,"preparation","Réponse pour la préparation",retour)) : ""}</div>` : ""}
+        ${p.demande_reponse ? (estPasse ? blocReponsePublicationPasseeCaserne(p,"evenement","Réponses pour l’événement") : blocReponsePublicationCaserne(p,"evenement","Réponse pour l'événement",retour)) : ""}
         ${!estPasse ? `<div class="caserne-calendrier-actions">
-            ${boutonCalendrierCaserne(titre, p.date_evenement, p.description || "", 60, "Ajouter l'événement au calendrier")}
             ${p.date_preparation ? boutonCalendrierCaserne(`${titre} · Préparation`, p.date_preparation, p.description || "", 60, "Ajouter la préparation au calendrier") : ""}
+            ${boutonCalendrierCaserne(titre, p.date_evenement, p.description || "", 60, "Ajouter l'événement au calendrier")}
         </div>` : ""}
-        ${options.admin ? `<div class="caserne-actions-admin"><button type="button" onclick="CISEquipeEvolution.reponses('${p.id}','${p.type_publication}')">Voir toutes les réponses</button><button type="button" class="caserne-export-pdf bouton-pdf-icone" onclick="exporterPublicationCasernePDF('${p.id}')" aria-label="Exporter en PDF" title="Exporter en PDF">${iconePDFHTML()}</button><button type="button" onclick="modifierPublicationCaserne('${p.id}','${p.type_publication}')">Modifier</button><button type="button" onclick="supprimerPublicationCaserne('${p.id}','${p.type_publication}')">Supprimer</button></div>` : ""}
+        ${options.admin ? `<div class="caserne-actions-admin"><button type="button" onclick="CISEquipeEvolution.reponses('${p.id}','${p.type_publication}')">Voir toutes les réponses</button><button type="button" class="caserne-export-pdf bouton-pdf-icone" onclick="exporterPublicationCasernePDF('${p.id}')" aria-label="Exporter en PDF" title="Exporter en PDF">${iconePDFHTML()}</button><button type="button" onclick="CISCaserneAnnonces.annoncer('${p.id}',this)">Envoyer l’annonce</button><button type="button" onclick="modifierPublicationCaserne('${p.id}','${p.type_publication}')">Modifier</button><button type="button" onclick="supprimerPublicationCaserne('${p.id}','${p.type_publication}')">Supprimer</button></div>` : ""}
     </article>`;
 }
 
@@ -9453,6 +9257,7 @@ async function repondrePublicationCaserne(publicationId, reponse, contexte = "ev
     };
     const {error} = await supabase.from("caserne_reponses").upsert(payload, {onConflict:"publication_id,user_id,contexte"});
     if (error) { console.error(error); alert("Impossible d'enregistrer la réponse : " + (error.message || "erreur inconnue")); return; }
+    void window.CISCompteurs?.actualiser(true);
     await rafraichirVuePublicationCaserne(retour);
 }
 
@@ -9467,8 +9272,8 @@ function formulaireAdminPublicationCaserne(type) {
             ${estAmical ? `<label>Type<select id="caserne-publication-sous-type"><option value="evenement">Événement</option><option value="reunion">Réunion</option><option value="autre">Autre</option></select></label><label>Visibilité<select id="caserne-publication-visibilite"><option value="public">Tout le personnel autorisé</option><option value="membre">Membres de l'Amical</option></select></label>` : ""}
             <label>Date et heure${type === "administratif" || type === "casernement" ? " (facultatif)" : ""}<input id="caserne-publication-date" type="datetime-local"></label>
             <label class="caserne-switch-ligne"><input id="caserne-publication-reponse" type="checkbox"><span>Demander une réponse Présent / Absent</span></label>
-            <label class="caserne-switch-ligne"><input id="caserne-publication-notification-creation" type="checkbox"><span>Envoyer une notification : nouvelle actualité disponible</span></label>
-            <label class="caserne-switch-ligne"><input id="caserne-publication-notification-auto" type="checkbox" onchange="gererOptionNotificationAutoCaserne(this)"><span>Envoyer une notification automatique aux personnes présentes</span></label>
+            <label class="caserne-switch-ligne"><input id="caserne-publication-notification-creation" type="checkbox" disabled><span>Envoi de notification désactivé (Test)</span></label>
+            <label class="caserne-switch-ligne"><input id="caserne-publication-notification-auto" type="checkbox" disabled onchange="gererOptionNotificationAutoCaserne(this)"><span>Rappels automatiques désactivés (Test)</span></label>
             <label id="caserne-publication-notification-delai-ligne" style="display:none">Délai avant l'événement<select id="caserne-publication-notification-delai"><option value="15">15 minutes avant</option><option value="30">30 minutes avant</option><option value="60" selected>1 heure avant</option><option value="120">2 heures avant</option><option value="360">6 heures avant</option><option value="720">12 heures avant</option><option value="1440">1 jour avant</option><option value="2880">2 jours avant</option><option value="10080">7 jours avant</option></select><small>Le rappel est envoyé uniquement aux utilisateurs ayant répondu « Présent ».</small></label>
             ${estAmical ? `<label>Date et heure de préparation (facultatif)<input id="caserne-publication-preparation" type="datetime-local"></label><label class="caserne-switch-ligne"><input id="caserne-publication-reponse-preparation" type="checkbox"><span>Demander une réponse Présent / Absent pour la préparation</span></label>` : ""}
             <label>Photos<input id="caserne-publication-photos" type="file" accept="image/*" multiple></label>
@@ -9513,7 +9318,9 @@ async function televerserPhotosCaserne(publicationId, fichiers, dossier = "caser
     return urls;
 }
 
+let creationPublicationCaserneEnCours = false;
 async function creerPublicationModuleCaserne(type) {
+    if (creationPublicationCaserneEnCours) return;
     const rubrique = obtenirRubriquesCaserne().find(r => r[0] === type);
     if (!rubrique || (!utilisateurEstSPVAdmin() && !utilisateurAPermission(rubrique[3]))) { alert("Accès non autorisé."); return; }
     const supabase = obtenirClientSupabase();
@@ -9540,20 +9347,25 @@ async function creerPublicationModuleCaserne(type) {
     const bouton = document.querySelector(".caserne-admin-publication .caserne-bouton-admin-principal");
     if (bouton) { bouton.disabled = true; bouton.textContent = "Publication…"; }
     let publicationId = null;
+    const comptePublication = String(utilisateurConnecte?.id || "");
+    creationPublicationCaserneEnCours = true;
     try {
-        const {data, error} = await supabase.rpc("creer_publication_caserne", {
-            p_type_publication:type,
-            p_titre:titre,
-            p_description:description,
-            p_sous_type:sousType,
-            p_visibilite:visibilite,
-            p_date_evenement:dateEvenement,
-            p_date_preparation:datePreparation,
-            p_demande_reponse:demandeReponse,
-            p_demande_reponse_preparation:demandeReponsePreparation
+        const donneesPublication = {
+            type, titre, description, sous_type:sousType, visibilite,
+            date_evenement:dateEvenement, date_preparation:datePreparation,
+            demande_reponse:demandeReponse, demande_reponse_preparation:demandeReponsePreparation,
+            notification_auto:notificationAuto, notification_delai_minutes:notificationDelaiMinutes,
+            notification_creation:notificationCreation
+        };
+        const {data,error} = await supabase.rpc("cis_caserne_publier", {
+            p_cle: CISCaserneAnnonces.identifiant(donneesPublication),
+            p_donnees: donneesPublication
         });
         if (error) throw error;
         publicationId = data;
+        if (comptePublication !== String(utilisateurConnecte?.id || "")) return;
+        let avertissementPhotos = "";
+        try {
         if (fichiers.length) {
             const photos = await televerserPhotosCaserne(publicationId, fichiers, cfg.dossier);
             if (photos.length) {
@@ -9561,26 +9373,33 @@ async function creerPublicationModuleCaserne(type) {
                 if (photoError) throw photoError;
             }
         }
+        } catch (erreurPhotos) {
+            avertissementPhotos = " Les photos n’ont pas toutes été enregistrées : " + (erreurPhotos.message || "réessaie depuis Modifier.");
+        }
+        let annonce = "";
         if (notificationCreation) {
             try {
-                const libelleRubrique = obtenirLibelleTypeCaserne(type);
-                await envoyerNotificationPush(
-                    `Nouvelle actualité · ${libelleRubrique}`,
-                    `${titre || cfg.titre || libelleRubrique} · Nouvelle actualité disponible`,
-                    `caserne_${type}`
-                );
+                const resultat = await CISCaserneAnnonces.envoyer(publicationId);
+                annonce = " " + CISCaserneAnnonces.bilan(resultat);
             } catch (erreurNotification) {
                 console.error("Notification de création :", erreurNotification);
-                alert("La publication est créée, mais la notification n'a pas pu être envoyée : " + (erreurNotification?.message || "erreur inconnue"));
+                annonce = " Annonce non envoyée : " + (erreurNotification?.message || "erreur inconnue") +
+                    ". Utilise « Envoyer l’annonce » sur l’événement pour réessayer.";
             }
         }
-        alert("Publication enregistrée.");
+        if (comptePublication !== String(utilisateurConnecte?.id || "")) return;
+        alert("Publication enregistrée." + avertissementPhotos + annonce);
+        void window.CISCompteurs?.actualiser(true);
         await afficherRubriqueCaserne(type);
+        if (comptePublication === String(utilisateurConnecte?.id || "")) CISCaserneAnnonces.confirmerIdentifiant();
     } catch (erreur) {
         console.error(erreur);
-        if (publicationId) { try { await supabase.rpc("supprimer_publication_caserne", {p_publication_id:publicationId}); } catch (_) {} }
-        alert("Impossible de publier : " + (erreur?.message || "erreur inconnue"));
-        if (bouton) { bouton.disabled = false; bouton.textContent = cfg.action; }
+        alert(publicationId
+            ? "La publication est enregistrée. Une étape suivante a échoué : " + (erreur?.message || "erreur inconnue")
+            : "Impossible de publier : " + (erreur?.message || "erreur inconnue"));
+    } finally {
+        creationPublicationCaserneEnCours = false;
+        if (bouton?.isConnected) { bouton.disabled = false; bouton.textContent = cfg.action; }
     }
 }
 
@@ -9620,14 +9439,7 @@ async function modifierPublicationCaserne(publicationId, type) {
     const datePreparation = prepTexte ? new Date(prepTexte).toISOString() : null;
     let notificationAuto = false;
     let notificationDelaiMinutes = Math.max(1, Number(p.notification_delai_minutes) || 60);
-    if (dateEvenement) {
-        notificationAuto = false;
-        if (notificationAuto) {
-            const saisieDelai = prompt("Combien de minutes avant l'événement ? Exemples : 60 = 1 heure, 1440 = 1 jour", String(notificationDelaiMinutes));
-            if (saisieDelai === null) return;
-            notificationDelaiMinutes = Math.max(1, Number(saisieDelai) || 60);
-        }
-    }
+
     const demandeReponse = notificationAuto || confirm("Demander une réponse Présent / Absent pour l'événement ?");
     const demandeReponsePreparation = type === "amical" && !!datePreparation ? confirm("Demander une réponse Présent / Absent pour la préparation ?") : false;
     const supabase = obtenirClientSupabase();
@@ -9644,6 +9456,12 @@ async function modifierPublicationCaserne(publicationId, type) {
         p_demande_reponse_preparation:demandeReponsePreparation
     });
     if (error) { alert("Modification impossible : " + (error.message || "erreur inconnue")); return; }
+    const {error: rappelError} = await supabase.rpc("configurer_rappel_publication_caserne", {
+        p_publication_id: publicationId,
+        p_notification_auto: notificationAuto,
+        p_notification_delai_minutes: notificationDelaiMinutes
+    });
+    if (rappelError) { alert("Publication modifiée, mais le rappel automatique n'a pas pu être enregistré : " + (rappelError.message || "erreur inconnue")); return; }
     alert("Publication modifiée.");
     await afficherRubriqueCaserne(type);
 }
@@ -9755,7 +9573,7 @@ function formulaireAdminEntretienCaserne() {
                 <label>Description<textarea id="caserne-entretien-description" rows="4" placeholder="Informations utiles"></textarea></label>
                 <label>Durée d'un entretien (minutes)<input id="caserne-entretien-duree" type="number" min="1" inputmode="numeric" placeholder="Ex. 30"></label>
                 <label class="caserne-switch-ligne"><input id="caserne-entretien-unique" type="checkbox" checked><span>Une seule personne peut choisir un même créneau</span></label>
-                <label class="caserne-switch-ligne"><input id="caserne-entretien-notification-auto" type="checkbox" onchange="gererOptionNotificationEntretienCaserne(this)"><span>Envoyer une notification automatique avant le créneau réservé</span></label>
+                <label class="caserne-switch-ligne"><input id="caserne-entretien-notification-auto" type="checkbox" disabled onchange="gererOptionNotificationEntretienCaserne(this)"><span>Rappels automatiques désactivés (Test) avant le créneau réservé</span></label>
                 <label id="caserne-entretien-notification-delai-ligne" style="display:none">Délai avant l'entretien<select id="caserne-entretien-notification-delai"><option value="15">15 minutes avant</option><option value="30">30 minutes avant</option><option value="60" selected>1 heure avant</option><option value="120">2 heures avant</option><option value="360">6 heures avant</option><option value="720">12 heures avant</option><option value="1440">1 jour avant</option><option value="2880">2 jours avant</option><option value="10080">7 jours avant</option></select><small>Le rappel sera envoyé automatiquement à chaque personne ayant réservé un créneau.</small></label>
                 <div class="caserne-entretien-dates-titre"><strong>Dates et créneaux</strong><small>Ajoute autant de dates et d'horaires que nécessaire.</small></div>
                 <div id="caserne-entretien-dates-zone">${renduGroupesDatesEntretienCaserne()}</div>
@@ -10792,6 +10610,7 @@ function afficherAccueil() {
     const boutons = [];
 
 
+
     if (
         utilisateurAPermission(
             "acces_inventaire"
@@ -10935,6 +10754,8 @@ function afficherAccueil() {
     }
 
 
+    boutons.push(`<button type="button" class="menu-button" onclick="CISSuiviMateriel.ouvrir()"><span><strong>Suivi matériel</strong><small>Hôpital, réarmement et matériel à surveiller</small></span></button>`);
+
     document.getElementById(
         "app"
     ).innerHTML = `
@@ -11062,61 +10883,15 @@ function afficherResultatsInventaire() {
     }
 
 
-    const recherche =
-        (
-            document.getElementById(
-                "recherche-inventaire"
-            )?.value ||
-            ""
-        )
-            .trim()
-            .toLowerCase();
-
+    const recherche = normaliserRechercheMateriel(
+        document.getElementById("recherche-inventaire")?.value
+    );
 
     if (recherche) {
-
-        const resultats =
-            materiels.filter(
-                function (materiel) {
-
-                    return (
-
-                        materiel.nom
-                            .toLowerCase()
-                            .includes(
-                                recherche
-                            )
-
-                        ||
-
-                        materiel.reference
-                            .toLowerCase()
-                            .includes(
-                                recherche
-                            )
-
-                        ||
-
-                        materiel.emplacement
-                            .toLowerCase()
-                            .includes(
-                                recherche
-                            )
-
-                        ||
-
-                        materiel.categories
-                            .join(" ")
-                            .toLowerCase()
-                            .includes(
-                                recherche
-                            )
-
-                    );
-
-                }
-            );
-
+        const resultats = materiels.filter(materiel =>
+            !materiel.masquer_inventaire && [materiel.nom, materiel.reference, materiel.emplacement, materiel.categories.join(" "), ...lireMotsClesMateriel(materiel.mots_cles)]
+                .some(valeur => normaliserRechercheMateriel(valeur).includes(recherche))
+        );
 
         conteneur.innerHTML = `
 
@@ -11169,7 +10944,7 @@ function afficherResultatsInventaire() {
 
 
     CISPharmaCategories.style();
-    conteneur.innerHTML = CISPharmaCategories.blocs(categories, materiels, genererCarteInventaire);
+    conteneur.innerHTML = CISPharmaCategories.blocs(categories, materiels.filter(m=>!m.masquer_inventaire), genererCarteInventaire);
 
 }
 
@@ -12082,7 +11857,7 @@ function genererCarteRetour(
     ) {
 
         const indisponible =
-            materiel.gere_stock_pharmacie !== false && nombre >
+            materiel.gere_stock_pharmacie !== false && materiel.autoriser_depassement_stock !== true && nombre >
             Number(
                 materiel.stock
             );
@@ -12230,7 +12005,7 @@ function augmenterConsommation(
 
 
     if (
-        materiel.gere_stock_pharmacie !== false && actuelle >=
+        materiel.gere_stock_pharmacie !== false && materiel.autoriser_depassement_stock !== true && actuelle >=
         Number(
             materiel.stock
         )
@@ -12361,7 +12136,7 @@ function selectionnerQuantiteRetour(
 
 
     if (
-        materiel.gere_stock_pharmacie !== false && quantite >
+        materiel.gere_stock_pharmacie !== false && materiel.autoriser_depassement_stock !== true && quantite >
         Number(
             materiel.stock
         )
@@ -12412,62 +12187,53 @@ function selectionnerQuantiteRetour(
    MISE A JOUR DU COMPTEUR
    ========================================================= */
 
-function mettreAJourQuantiteRetour(
-    id
-) {
-
-    const cle =
-        String(id);
-
-
-    const element =
-        document.getElementById(
-            "quantite-retour-" +
-            cle
-        );
-
-
-    if (!element) {
-
-        console.error(
-            "Élément quantité introuvable pour :",
-            cle
-        );
-
-        return;
-
-    }
-
-
-    const valeur =
-        String(
-            consommationsEnCours[cle]
-            ||
-            0
-        );
-
-
-    if (
-        element.tagName ===
-        "SELECT"
-    ) {
-
-        element.value =
-            valeur;
-
-    } else {
-
-        element.textContent =
-            valeur;
-
-    }
-
+function mettreAJourQuantiteRetour(id) {
+    const cle = String(id);
+    const valeur = String(consommationsEnCours[cle] || 0);
+    // Un matériel peut avoir une carte masquée dans sa catégorie et une carte
+    // visible dans les résultats de recherche : actualiser les deux compteurs.
+    const elements = document.querySelectorAll('[id^="quantite-retour-"]');
+    let trouve = false;
+    elements.forEach(function(element) {
+        if (element.id !== 'quantite-retour-' + cle) return;
+        trouve = true;
+        if (element.tagName === 'SELECT' || element.tagName === 'INPUT') {
+            element.value = valeur;
+        } else {
+            element.textContent = valeur;
+        }
+    });
+    if (!trouve) console.warn('Compteur de retour non visible pour :', cle);
 }
 
 
 /* =========================================================
    RECHERCHE RETOUR
    ========================================================= */
+
+function lireMotsClesMateriel(valeur) {
+    const mots = Array.isArray(valeur) ? valeur : String(valeur || "").split(/[,;\n]+/);
+    const vus = new Set();
+    return mots.map(mot => String(mot).trim()).filter(mot => {
+        const cle = normaliserRechercheMateriel(mot);
+        if (!cle || vus.has(cle)) return false;
+        vus.add(cle);
+        return true;
+    });
+}
+function motsClesMaterielCorrespondent(materiel, recherche) {
+    return lireMotsClesMateriel(materiel.mots_cles)
+        .some(mot => normaliserRechercheMateriel(mot).includes(recherche));
+}
+
+function normaliserRechercheMateriel(valeur) {
+    return String(valeur ?? "")
+        .normalize("NFD")
+        .toLowerCase()
+        .replace(/œ/g, "oe")
+        .replace(/æ/g, "ae")
+        .replace(/[\p{M}\p{P}\s]/gu, "");
+}
 
 function rechercherMaterielRetour() {
 
@@ -12501,9 +12267,7 @@ function rechercherMaterielRetour() {
 
 
     const texte =
-        champ.value
-            .trim()
-            .toLowerCase();
+        normaliserRechercheMateriel(champ.value);
 
 
     if (!texte) {
@@ -12527,25 +12291,23 @@ function rechercherMaterielRetour() {
 
                 return (
 
-                    materiel.nom
-                        .toLowerCase()
+                    motsClesMaterielCorrespondent(materiel, texte) ||
+                    normaliserRechercheMateriel(materiel.nom)
                         .includes(
                             texte
                         )
 
                     ||
 
-                    materiel.reference
-                        .toLowerCase()
+                    normaliserRechercheMateriel(materiel.reference)
                         .includes(
                             texte
                         )
 
                     ||
 
-                    materiel.categories
-                        .join(" ")
-                        .toLowerCase()
+                    normaliserRechercheMateriel(materiel.categories
+                        .join(" "))
                         .includes(
                             texte
                         )
@@ -12837,7 +12599,7 @@ async function validerRetourIntervention() {
 
 
         if (
-            materiel.gere_stock_pharmacie !== false && quantite >
+            materiel.gere_stock_pharmacie !== false && materiel.autoriser_depassement_stock !== true && quantite >
             Number(
                 materiel.stock
             )
@@ -12855,14 +12617,32 @@ async function validerRetourIntervention() {
     }
 
 
+    let emplacementsManquants;
+    validationRetourInterventionEnCours = true;
+    try {
+        emplacementsManquants = await window.CISVSAVEmplacements.preparer(
+            ids.map(id => ({
+                materiel: materiels.find(m => String(m.id) === String(id)),
+                quantite: Number(consommationsEnCours[id])
+            })).filter(x => x.materiel && x.quantite > 0)
+        );
+        if (emplacementsManquants === null) {
+            validationRetourInterventionEnCours = false;
+            return;
+        }
+    } catch (error) {
+        validationRetourInterventionEnCours = false;
+        alert(error.message || "Impossible de vérifier les emplacements VSAV.");
+        return;
+    }
+
     if (
         !await afficherConfirmationCIS(
             "Confirmer l'enregistrement du retour d'intervention ?"
         )
     ) {
-
+        validationRetourInterventionEnCours = false;
         return;
-
     }
 
 
@@ -12923,7 +12703,8 @@ async function validerRetourIntervention() {
                 );
 
 
-            if (materiel.gere_stock_pharmacie !== false) materiel.stock =
+            const depassementStock = materiel.gere_stock_pharmacie !== false && materiel.autoriser_depassement_stock === true;
+            if (materiel.gere_stock_pharmacie !== false && !depassementStock) materiel.stock =
                 Math.max(
                     0,
                     ancienStock -
@@ -12931,13 +12712,11 @@ async function validerRetourIntervention() {
                 );
 
 
-            preparerNotificationStock(
-                materiel,
-                ancienStock
-            );
-
+            if (!depassementStock) preparerNotificationStock(materiel, ancienStock);
 
             consommations.push({
+                emplacementsManquants: emplacementsManquants[String(materiel.id)] || [],
+                depassementStock,
                 sansStockPharmacie: materiel.gere_stock_pharmacie === false,
 
                 materielId:
@@ -12996,8 +12775,9 @@ async function validerRetourIntervention() {
 
     try {
 
-        const synchronise =
-            await synchroniserApresModification();
+        CISSynchronisationFiable.afficher('Synchronisation du retour d’intervention…');
+        const synchronise = await synchroniserApresModification();
+        CISSynchronisationFiable.masquer();
 
         if (!navigator.onLine) {
 
@@ -13009,9 +12789,7 @@ async function validerRetourIntervention() {
 
         } else {
 
-            alert(
-                "Retour conservé sur cet appareil. Son envoi au serveur reste en attente." + detailEchecSynchronisationPharmacie()
-            );
+            console.warn("Retour conservé localement ; nouvel essai automatique au retour du réseau." + detailEchecSynchronisationPharmacie());
 
         }
 
@@ -14758,6 +14536,17 @@ async function validerReapprovisionnementAdministration() {
         return;
     }
 
+    try {
+        if (!window.CISQR) throw Error("Module QR indisponible. Actualise l’application.");
+        if (await window.CISQR.traiterReapprovisionnement(ajouts)) {
+            afficherReapprovisionnementAdministration();
+            return;
+        }
+    } catch (e) {
+        alert(e.message || "Réapprovisionnement non confirmé.");
+        return;
+    }
+
     const lignesConfirmation =
         Array.from(ajouts.entries())
             .map(
@@ -14971,12 +14760,7 @@ function ajouterLigneReapprovisionnementArchive() {
 
 
         const terme =
-            String(
-                texte ||
-                ""
-            )
-                .trim()
-                .toLocaleLowerCase();
+            normaliserRechercheMateriel(texte);
 
 
         if (!terme) {
@@ -14996,18 +14780,10 @@ function ajouterLigneReapprovisionnementArchive() {
                     function (materiel) {
 
                         const nom =
-                            String(
-                                materiel.nom ||
-                                ""
-                            )
-                                .toLocaleLowerCase();
+                            normaliserRechercheMateriel(materiel.nom);
 
                         const reference =
-                            String(
-                                materiel.reference ||
-                                ""
-                            )
-                                .toLocaleLowerCase();
+                            normaliserRechercheMateriel(materiel.reference);
 
                         return (
                             nom.includes(
@@ -15015,7 +14791,7 @@ function ajouterLigneReapprovisionnementArchive() {
                             ) ||
                             reference.includes(
                                 terme
-                            )
+                            ) || motsClesMaterielCorrespondent(materiel, terme)
                         );
 
                     }
@@ -15367,6 +15143,17 @@ async function validerReapprovisionnementArchive(
     }
 
 
+    try {
+        if (!window.CISQR) throw Error("Module QR indisponible. Actualise l’application.");
+        if (await window.CISQR.traiterReapprovisionnement(ajouts)) {
+            afficherDetailCommandeArchive(archiveId);
+            return;
+        }
+    } catch (e) {
+        alert(e.message || "Réapprovisionnement non confirmé.");
+        return;
+    }
+
     const lignesConfirmation =
         Array.from(
             ajouts.entries()
@@ -15573,6 +15360,17 @@ function totalConsommeMateriel(
    HISTORIQUE TOTAL
    ========================================================= */
 
+function obtenirEtatStockHistorique(materiel) {
+    const stockMinimum = Number(materiel.minimum) > 0 &&
+        Number(materiel.stock) <= Number(materiel.minimum);
+    const sansReserve = materiel.gere_stock_pharmacie === false;
+    const ruptureStock = !sansReserve && Number(materiel.stock) === 0;
+    const classeAlerte = ruptureStock || sansReserve
+        ? " historique-rupture-stock"
+        : stockMinimum ? " historique-stock-faible" : "";
+    return {stockMinimum, sansReserve, ruptureStock, classeAlerte};
+}
+
 function afficherHistoriqueTotal() {
 
     const conteneur =
@@ -15695,26 +15493,8 @@ function afficherHistoriqueTotal() {
             .map(
                 function (ligne) {
 
-                    const stockMinimum =
-                        ligne.materiel.minimum > 0 &&
-                        ligne.materiel.stock <=
-                        ligne.materiel.minimum;
-
-                    const ruptureStock =
-                        ligne.materiel.gere_stock_pharmacie !== false && Number(
-                            ligne.materiel.stock
-                        ) === 0;
-
-
-                    const sansReserve = ligne.materiel.gere_stock_pharmacie === false;
-                    const classeAlerte =
-                        (ruptureStock || sansReserve)
-                            ? " historique-rupture-stock"
-                            : (
-                                stockMinimum
-                                    ? " historique-stock-faible"
-                                    : ""
-                            );
+                    const {stockMinimum, ruptureStock, sansReserve, classeAlerte} =
+                        obtenirEtatStockHistorique(ligne.materiel);
 
 
                     return `
@@ -16549,7 +16329,7 @@ function rechercherMaterielEditionRetour() {
     if (!recherche || !champId || !resultats) return;
 
     champId.value = "";
-    const terme = String(recherche.value || "").trim().toLocaleLowerCase();
+    const terme = normaliserRechercheMateriel(recherche.value);
     if (!terme) {
         resultats.innerHTML = "";
         resultats.classList.remove("ouvert");
@@ -16564,9 +16344,9 @@ function rechercherMaterielEditionRetour() {
     const correspondances = [...materiels]
         .filter(m => !dejaPresents.has(String(m.id)))
         .filter(m => {
-            const nom = String(m.nom || "").toLocaleLowerCase();
-            const reference = String(m.reference || "").toLocaleLowerCase();
-            return nom.includes(terme) || reference.includes(terme);
+            const nom = normaliserRechercheMateriel(m.nom);
+            const reference = normaliserRechercheMateriel(m.reference);
+            return nom.includes(terme) || reference.includes(terme) || motsClesMaterielCorrespondent(m, terme);
         })
         .sort((a,b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr", { sensitivity:"base" }))
         .slice(0, 12);
@@ -16793,6 +16573,64 @@ function verifierCodeAdmin() {
    MENU ADMINISTRATION
    ========================================================= */
 
+const permissionsRubriqueMateriel = ["acces_ajout_materiel", "acces_gestion_materiel", "acces_gestion_categories"];
+function afficherRubriqueMateriel() {
+    if (!verifierPermissionOuRetourAccueil("acces_administration") ||
+        !permissionsRubriqueMateriel.some(p => utilisateurAPermission(p))) return;
+    document.getElementById("app").innerHTML = `
+        <main class="page navigation-fixe-page">
+            <button class="retour-button" onclick="afficherMenuAdministration()">← Retour</button>
+            <h2>Matériel</h2>
+            <div class="menu-administration">
+                ${
+                    utilisateurAPermission("acces_ajout_materiel")
+                        ? `
+                            <button class="menu-button" onclick="ajouterMateriel()">
+                                <span class="menu-icon">➕</span>
+                                <span>
+                                    <strong>Ajouter du matériel</strong>
+                                    <small>Créer un nouveau matériel</small>
+                                </span>
+                            </button>
+                        `
+                        : ""
+                }
+
+                ${
+                    utilisateurAPermission("acces_gestion_materiel")
+                        ? `
+                            <button class="menu-button" onclick="gestionMateriels()">
+                                <span class="menu-icon">📦</span>
+                                <span>
+                                    <strong>Gestion du matériel</strong>
+                                    <small>Modifier ou supprimer</small>
+                                </span>
+                            </button>
+                        `
+                        : ""
+                }
+
+                ${
+                    utilisateurAPermission("acces_gestion_categories")
+                        ? `
+                            <button class="menu-button" onclick="gestionCategories()">
+                                <span class="menu-icon">📂</span>
+                                <span>
+                                    <strong>Gestion des catégories</strong>
+                                    <small>Créer, modifier ou supprimer</small>
+                                </span>
+                            </button>
+                        `
+                        : ""
+                }
+
+
+            </div>
+        </main>${navigationPrincipale("pharmacie", "pharmacie")}
+    `;
+    initialiserStylesReapprovisionnementArchive();
+}
+
 function afficherMenuAdministration() {
 
     if (!verifierPermissionOuRetourAccueil(
@@ -16817,25 +16655,9 @@ function afficherMenuAdministration() {
             <h2>Administration</h2>
 
             <div class="menu-administration">
-                <button class="menu-button" onclick="afficherArchivesControlesPharmacie()">
-                    <span class="menu-icon">📄</span>
-                    <span><strong>Traçabilité Meducore / VSAV</strong><small>Consulter et exporter les feuilles de contrôle</small></span>
-                </button>
 
-                ${
-                    ["acces_ajout_materiel", "acces_gestion_materiel", "acces_gestion_categories"]
-                        .some(permission => utilisateurAPermission(permission))
-                        ? `
-                            <button class="menu-button" onclick="afficherRubriqueMaterielAdministration()">
-                                <span class="menu-icon">📦</span>
-                                <span>
-                                    <strong>Matériel</strong>
-                                    <small>Ajouter, gérer le matériel et les catégories</small>
-                                </span>
-                            </button>
-                        `
-                        : ""
-                }
+
+                ${permissionsRubriqueMateriel.some(p => utilisateurAPermission(p)) ? '<button class="menu-button" onclick="afficherRubriqueMateriel()"><span class="menu-icon">📦</span><span><strong>Matériel</strong><small>Ajouter, gérer et classer le matériel</small></span></button>' : ''}
 
                 ${
                     utilisateurAPermission("acces_reapprovisionnement")
@@ -16867,6 +16689,11 @@ function afficherMenuAdministration() {
                         : ""
                 }
 
+                <button class="menu-button" data-pharma-ordre="tracabilite" onclick="afficherArchivesControlesPharmacie()">
+                    <span class="menu-icon">📄</span>
+                    <span><strong>Traçabilité Meducore / VSAV</strong><small>Consulter et exporter les feuilles de contrôle</small></span>
+                </button>
+
 <button class="menu-button" onclick="ouvrirSuiviVSAVPharma()"><span><strong>Suivi VSAV</strong><small>Matériels à surveiller et remises en état</small></span></button>
             </div>
 
@@ -16876,42 +16703,13 @@ function afficherMenuAdministration() {
 
     `;
 
+    window.CISQR?.injectAdmin();
+    const menuPharma = document.querySelector('.menu-administration');
+    const boutonQR = menuPharma?.querySelector('[data-cisqr-menu]');
+    const boutonTracabilite = menuPharma?.querySelector('[data-pharma-ordre="tracabilite"]');
+    if (boutonQR && boutonTracabilite) menuPharma.insertBefore(boutonQR, boutonTracabilite);
     initialiserStylesReapprovisionnementArchive();
 
-}
-
-/* Sous-rubrique Matériel de l'administration pharmacie. */
-function afficherRubriqueMaterielAdministration() {
-    if (!verifierPermissionOuRetourAccueil("acces_administration")) return;
-    if (!["acces_ajout_materiel", "acces_gestion_materiel", "acces_gestion_categories"]
-        .some(permission => utilisateurAPermission(permission))) {
-        afficherMenuAdministration();
-        return;
-    }
-    document.getElementById("app").innerHTML = `
-        <main class="page navigation-fixe-page">
-            <button class="retour-button" onclick="afficherMenuAdministration()">← Retour</button>
-            <h2>Matériel</h2>
-            <div class="menu-administration">
-                ${utilisateurAPermission("acces_ajout_materiel") ? `
-                    <button class="menu-button" onclick="ajouterMateriel()">
-                        <span class="menu-icon">➕</span>
-                        <span><strong>Ajouter du matériel</strong><small>Créer un nouveau matériel</small></span>
-                    </button>` : ""}
-                ${utilisateurAPermission("acces_gestion_materiel") ? `
-                    <button class="menu-button" onclick="gestionMateriels()">
-                        <span class="menu-icon">📦</span>
-                        <span><strong>Gestion du matériel</strong><small>Modifier ou supprimer</small></span>
-                    </button>` : ""}
-                ${utilisateurAPermission("acces_gestion_categories") ? `
-                    <button class="menu-button" onclick="gestionCategories()">
-                        <span class="menu-icon">📂</span>
-                        <span><strong>Gestion des catégories</strong><small>Créer, modifier ou supprimer</small></span>
-                    </button>` : ""}
-            </div>
-        </main>
-        ${navigationPrincipale("pharmacie", "pharmacie")}
-    `;
 }
 
 /* =========================================================
@@ -17190,7 +16988,7 @@ window.enregistrerPermissionsUtilisateur=enregistrerPermissionsUtilisateur;
 
 
 async function afficherGestionUtilisateurs() {
-    alert("L’application admin de production n’est pas accessible depuis cette version de test.");
+    alert("Admin est indisponible dans la version de test.");
     return;
 
     if (
@@ -18241,6 +18039,16 @@ function afficherNotificationsAdministration() {
 
             <div class="formulaire">
 
+                <label for="notification-admin-mode">Destinataires</label>
+                <select id="notification-admin-mode" onchange="chargerDestinatairesNotificationAdmin()">
+                    <option value="all">Tous les utilisateurs</option>
+                    <option value="selection">Sélectionner les utilisateurs</option>
+                </select>
+                <div id="notification-admin-destinataires" hidden>
+                    <input type="search" id="notification-admin-recherche" placeholder="Rechercher un SPV…" oninput="filtrerDestinatairesNotificationAdmin()">
+                    <div id="notification-admin-liste" style="max-height:260px;overflow:auto"></div>
+                    <small id="notification-admin-compteur"></small>
+                </div>
                 <label for="notification-admin-message">
                     Message à envoyer
                 </label>
@@ -18256,10 +18064,10 @@ function afficherNotificationsAdministration() {
 
                 <button
                     class="add-button"
-                    id="btn-envoyer-notification-admin"
+                    id="btn-envoyer-notification-admin" disabled
                     onclick="envoyerNotificationAdministration()"
                 >
-                    📣 Envoyer la notification
+                    Envoi désactivé (Test)
                 </button>
 
             </div>
@@ -18282,123 +18090,43 @@ function afficherNotificationsAdministration() {
 }
 
 
-async function envoyerNotificationAdministration() {
-    return alert("Notifications désactivées dans la version Test.");
-
-    if (
-        !verifierAccesAdministrateurAppli()
-    ) {
-        return;
-    }
-
-
-    const zone =
-        document.getElementById(
-            "notification-admin-message"
-        );
-
-    const bouton =
-        document.getElementById(
-            "btn-envoyer-notification-admin"
-        );
-
-
-    const message =
-        zone?.value.trim() || "";
-
-
-    if (!message) {
-
-        alert(
-            "Écris un message."
-        );
-
-        return;
-
-    }
-
-
-    if (!navigator.onLine) {
-
-        alert(
-            "⚠️ Une connexion Internet est nécessaire pour envoyer une notification."
-        );
-
-        return;
-
-    }
-
-
-    if (
-        !await afficherConfirmationCIS(
-            "Envoyer cette notification à tous les appareils inscrits ?"
-        )
-    ) {
-
-        return;
-
-    }
-
-
-    if (bouton) {
-        bouton.disabled = true;
-        bouton.textContent =
-            "📣 Envoi en cours…";
-    }
-
-
+function filtrerDestinatairesNotificationAdmin() {
+    const liste = document.getElementById("notification-admin-liste");
+    if (!liste) return;
+    const normaliser = v => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const q = normaliser(document.getElementById("notification-admin-recherche").value.trim());
+    liste.querySelectorAll("label").forEach(l => l.hidden = !normaliser(l.textContent).includes(q));
+    document.getElementById("notification-admin-compteur").textContent = liste.querySelectorAll("input:checked").length + " utilisateur(s) sélectionné(s)";
+}
+async function chargerDestinatairesNotificationAdmin() {
+    const mode = document.getElementById("notification-admin-mode");
+    const bloc = document.getElementById("notification-admin-destinataires");
+    const liste = document.getElementById("notification-admin-liste");
+    bloc.hidden = mode.value !== "selection";
+    if (bloc.hidden || liste.dataset.ready === "true") return;
+    liste.textContent = "Chargement…";
     try {
-
-        const resultat =
-            await envoyerNotificationPush(
-                "CIS Le Chesne",
-                message
-            );
-
-
-        const nombre =
-            Number(
-                resultat?.envoyees || 0
-            );
-
-
-        alert(
-            "✅ Notification envoyée à " +
-            nombre +
-            (
-                nombre > 1
-                    ? " appareils."
-                    : " appareil."
-            )
-        );
-
-
-        if (zone) {
-            zone.value = "";
+        const sb = await assurerBibliothequeSupabaseDisponible();
+        const {data: profils,error} = await sb.from("profils_utilisateurs").select("id,prenom,nom").eq("actif",true).order("nom");
+        const data = {ok:!error,destinataires:profils||[]};
+        if(error) throw await detailErreurNotification(error);
+        if(!data?.ok || !Array.isArray(data.destinataires)) throw new Error("Liste indisponible.");
+        if(!liste.isConnected) return;
+        liste.replaceChildren();
+        for(const u of data.destinataires){
+            const label=document.createElement("label");
+            label.style.cssText="display:flex;align-items:center;gap:10px;padding:8px 0";
+            const cb=document.createElement("input"); cb.type="checkbox"; cb.value=u.id;
+            cb.addEventListener("change",filtrerDestinatairesNotificationAdmin);
+            label.append(cb,document.createTextNode([u.prenom,u.nom].filter(Boolean).join(" ") || "Utilisateur"));
+            liste.append(label);
         }
-
-    } catch (erreur) {
-
-        console.error(
-            "Envoi notification admin impossible :",
-            erreur
-        );
-
-
-        alert(
-            "⚠️ Impossible d'envoyer la notification."
-        );
-
-    } finally {
-
-        if (bouton) {
-            bouton.disabled = false;
-            bouton.textContent =
-                "📣 Envoyer la notification";
-        }
-
-    }
-
+        liste.dataset.ready="true";
+        filtrerDestinatairesNotificationAdmin();
+    } catch(e) { liste.textContent="Liste indisponible. Repasse sur Tous puis Sélectionner pour réessayer."; }
+}
+async function envoyerNotificationAdministration() {
+ alert("Envoi désactivé en version Test.");
 }
 
 
@@ -18493,40 +18221,10 @@ function afficherListeAdmin() {
     }
 
 
-    const recherche =
-        (
-            document.getElementById(
-                "recherche-admin"
-            )?.value ||
-            ""
-        )
-            .trim()
-            .toLowerCase();
-
-
-    const liste =
-        materiels.filter(
-            function (materiel) {
-
-                return (
-                    !recherche
-                    ||
-                    materiel.nom
-                        .toLowerCase()
-                        .includes(
-                            recherche
-                        )
-                    ||
-                    materiel.reference
-                        .toLowerCase()
-                        .includes(
-                            recherche
-                        )
-                );
-
-            }
-        );
-
+    const recherche = normaliserRechercheMateriel(document.getElementById("recherche-admin")?.value);
+    const liste = materiels.filter(materiel => !recherche ||
+        [materiel.nom, materiel.reference, ...lireMotsClesMateriel(materiel.mots_cles)]
+            .some(valeur => normaliserRechercheMateriel(valeur).includes(recherche)));
 
     if (
         liste.length === 0
@@ -18808,6 +18506,12 @@ function afficherFormulaireMateriel(
                 >
 
 
+                <p><label><input type="checkbox" id="suivi-niveau-materiel" ${materiel?.suivi_niveau ? 'checked' : ''} style="width:auto"> Contrôler le niveau de chaque unité (0 à 100 %)</label></p>
+                <label for="mots-cles-materiel">Mots-clés de recherche</label>
+                <input type="text" id="mots-cles-materiel" placeholder="Ex. O2, oxygénothérapie, respiration"
+                    value="${echapperHTML(lireMotsClesMateriel(materiel?.mots_cles).join(', '))}">
+                <p style="font-size:.9em;color:#64717b">Sépare les mots-clés par une virgule.</p>
+
                 <label>
                     Référence
                 </label>
@@ -18845,9 +18549,13 @@ function afficherFormulaireMateriel(
                 </div>
 
 
-                <label style="display:flex;align-items:center;gap:10px"><input id="gere-stock-pharmacie" type="checkbox" ${materiel?.gere_stock_pharmacie !== false ? 'checked' : ''} style="width:auto"> Géré dans le stock pharmacie</label>
+                <label style="display:flex;align-items:center;gap:10px"><input id="gere-stock-pharmacie" type="checkbox" ${materiel?.gere_stock_pharmacie === false ? 'checked' : ''} style="width:auto"> Matériel sans réserve pharmacie</label>
+                <label style="display:flex;align-items:center;gap:10px"><input id="autoriser-depassement-stock" type="checkbox" ${materiel?.autoriser_depassement_stock === true ? 'checked' : ''} style="width:auto"> Autoriser l’enregistrement sans stock suffisant</label>
+                <p>La réserve est utilisée en premier. Seule la quantité manquante apparaît dans Suivi VSAV.</p>
                 <p>Sans réserve pharmacie : l’utilisation est signalée dans Suivi VSAV jusqu’au réarmement.</p>
-                <div id="vsav-lien-groupe"><label>Matériel correspondant dans l’inventaire VSAV<input type="hidden" id="inventaire-vsav-lien" value="${echapperHTML(materiel?.inventaire_vsav_materiel_id||'')}"></label><div id="vsav-lien-selecteur"></div><p id="vsav-lien-statut" role="status"></p></div>
+                <p><label><input type="checkbox" id="peut-laisser-hopital" ${materiel?.peut_laisser_hopital ? 'checked' : ''} style="width:auto"> Possibilité de laisser le matériel à l’hôpital</label></p>
+                <p><label><input type="checkbox" id="masquer-inventaire" ${materiel?.masquer_inventaire ? 'checked' : ''} style="width:auto"> Masquer dans l’inventaire</label></p>
+                <div id="vsav-lien-groupe"><label>Matériels correspondants dans l’inventaire VSAV<input type="hidden" id="inventaire-vsav-lien" value="${echapperHTML(materiel?.inventaire_vsav_materiel_id||'')}"></label><div id="vsav-lien-selecteur"></div><p id="vsav-lien-statut" role="status"></p></div>
                 <label>
                     Quantité en stock
                 </label>
@@ -18969,6 +18677,8 @@ function afficherFormulaireMateriel(
 
     }
 
+    window.CISQR?.injectFormulaire(materiel);
+
 }
 
 
@@ -19036,9 +18746,15 @@ function afficherApercuPhoto(
    ========================================================= */
 
 function enregistrerMateriel() {
+    const peutLaisserHopital = document.getElementById("peut-laisser-hopital")?.checked === true;
+    const masquerInventaire = document.getElementById("masquer-inventaire")?.checked === true;
 
-    const gereStock = document.getElementById("gere-stock-pharmacie")?.checked !== false;
-    const lienVSAV = gereStock ? null : document.getElementById("inventaire-vsav-lien")?.value || null;
+    const gereStock = document.getElementById("gere-stock-pharmacie")?.checked !== true;
+    const depassement = gereStock && document.getElementById("autoriser-depassement-stock")?.checked === true;
+    const liensVSAV = [...new Set(JSON.parse(
+        document.getElementById("inventaire-vsav-lien")?.dataset.liens || "[]"
+    ))];
+    const lienVSAV = liensVSAV[0] || null;
     const nom =
         document.getElementById(
             "nom-materiel"
@@ -19085,6 +18801,9 @@ function enregistrerMateriel() {
         )?.value
         .trim();
 
+
+    const suiviNiveau = document.getElementById("suivi-niveau-materiel")?.checked === true;
+    const motsCles = lireMotsClesMateriel(document.getElementById("mots-cles-materiel")?.value);
 
     const description =
         document.getElementById(
@@ -19189,7 +18908,13 @@ function enregistrerMateriel() {
 
 
         materiel.gere_stock_pharmacie = gereStock;
+        materiel.autoriser_depassement_stock = depassement;
+        materiel.peut_laisser_hopital = peutLaisserHopital;
+        materiel.masquer_inventaire = masquerInventaire;
+        materiel.mots_cles = motsCles;
+        materiel.suivi_niveau = suiviNiveau;
         materiel.inventaire_vsav_materiel_id = lienVSAV;
+        materiel.autres_inventaire_vsav_materiel_ids = liensVSAV.slice(1);
         materiel.nom =
             nom;
 
@@ -19280,7 +19005,13 @@ function enregistrerMateriel() {
 
     const nouveauMateriel = {
         gere_stock_pharmacie: gereStock,
+        autoriser_depassement_stock: depassement,
         inventaire_vsav_materiel_id: lienVSAV,
+        peut_laisser_hopital: peutLaisserHopital,
+        masquer_inventaire: masquerInventaire,
+        mots_cles: motsCles,
+        suivi_niveau: suiviNiveau,
+        autres_inventaire_vsav_materiel_ids: liensVSAV.slice(1),
 
         id:
             genererUUID(),
@@ -22059,7 +21790,7 @@ async function actualiserCarteGardeAccueil() {
         if(!garde.equipe){
             htmlCarte=`<div class="garde-accueil-carte sans-garde" role="button" tabindex="0" onclick="afficherEspaceGarde()"><small>GARDE</small><strong>Aucune équipe programmée cette semaine</strong><span>${echapperHTML(libelleSemaineGarde(garde.date_debut))}</span></div>`;
         }else{
-            htmlCarte=`<div class="garde-accueil-carte ${garde.estMembre?"ma-garde":"pas-garde"}" role="button" tabindex="0" onclick="afficherEspaceGarde()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();afficherEspaceGarde();}"><small>ÉQUIPE · ${echapperHTML(garde.equipe.nom || "Équipe")}</small><strong>${garde.estMembre?"TU ES DE GARDE CETTE SEMAINE":"TU N’ES PAS DE GARDE CETTE SEMAINE"}</strong><span>${echapperHTML(libelleSemaineGarde(garde.date_debut))}</span></div>`;
+            htmlCarte=`<div class="garde-accueil-carte ${garde.estMembre?"ma-garde":"pas-garde"}" role="button" tabindex="0" onclick="afficherEspaceGarde()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();afficherEspaceGarde();}"><small>ÉQUIPE · ${echapperHTML(garde.equipe.nom || "Équipe")}</small><strong>${garde.estMembre?"Ton équipe est prioritaire cette semaine.":"Ton équipe n’est pas prioritaire cette semaine."}</strong><span>${echapperHTML(libelleSemaineGarde(garde.date_debut))}</span></div>`;
         }
         cacheCarteGardeAccueilHTML=memoriserCarteEquipeAccueil(htmlCarte);
         const zoneActuelle=document.getElementById("carte-garde-accueil");
@@ -22084,7 +21815,7 @@ async function chargerDonneesGardesAdmin() {
 }
 
 async function afficherGestionGardes() {
-    alert("L’application admin de production n’est pas accessible depuis cette version de test.");
+    alert("Admin est indisponible dans la version de test.");
     return;
     if(!utilisateurEstSPVAdmin()){ alert("Accès réservé au rôle SPV ADMIN."); return; }
     initialiserStyleGardes();
@@ -22268,7 +21999,7 @@ async function synchroniserMenagesEnAttente(force = false) {
     const proprietaire = String(utilisateurConnecte.id), cle = cleCacheMenage("envois", proprietaire);
     const reprise = reprisesMenageParUtilisateur.get(proprietaire) || {prochaine:0,derniere:0,echecs:0};
     reprisesMenageParUtilisateur.set(proprietaire,reprise);
-    if ((!force && Date.now() < reprise.prochaine) || (reprise.derniere && Date.now()-reprise.derniere<5000)) return false;
+    if ((!force && Date.now() < reprise.prochaine) || (reprise.derniere && Date.now()-reprise.derniere<1500)) return false;
     const demande = (async () => {
         const envois = JSON.parse(localStorage.getItem(cle) || "[]");
         if (!envois.length) return true;
@@ -22297,7 +22028,7 @@ async function synchroniserMenagesEnAttente(force = false) {
             return true;
         } catch (e) {
             reprise.echecs++;
-            reprise.prochaine = Date.now() + Math.min(300000,30000*2**Math.min(reprise.echecs-1,4));
+            reprise.prochaine = Date.now() + Math.min(15000,3000*2**Math.min(reprise.echecs-1,3));
             const restants = JSON.parse(localStorage.getItem(cle) || "[]");
             if (restants.length) { restants[0].erreur = e.message || "Connexion indisponible"; localStorage.setItem(cle, JSON.stringify(restants)); }
             console.warn("Ménage conservé localement ; envoi différé.", e);
@@ -22340,7 +22071,11 @@ function initialiserStyleEspaceGardeUtilisateur(){
       .plan-menage{position:relative;width:100%;aspect-ratio:1200/850;overflow:hidden;border-radius:9px;background:#fff}
       .plan-menage img,.plan-menage canvas{display:block;width:100%;height:100%;object-fit:contain;position:relative;z-index:1}
       .plan-menage-zone{appearance:none;-webkit-appearance:none;display:block;position:absolute;margin:0;padding:0;border:3px solid transparent;border-radius:7px;box-sizing:border-box;pointer-events:auto;cursor:pointer;z-index:20;background:transparent;transition:background .15s,border-color .15s}
-      .plan-menage-zone.actif{background:#24c95f!important;border:4px solid #087c2b!important;opacity:.72!important;box-shadow:inset 0 0 0 999px rgba(36,201,95,.18)!important}
+      /* Les boutons du plan suivent les dimensions des pièces, sans taille tactile minimale. */
+      #app .plan-menage .plan-menage-zone{min-width:0!important;min-height:0!important;min-inline-size:0!important;min-block-size:0!important;padding:0!important;margin:0!important;box-sizing:border-box!important;border:0!important;line-height:0!important;font-size:0!important;transform:none!important;box-shadow:none!important;overflow:hidden;outline-offset:-2px}
+      #app .plan-menage .plan-menage-zone.actif{background:rgba(36,201,95,.72)!important;border:0!important;opacity:1!important;box-shadow:inset 0 0 0 2px #087c2b!important}
+      #app .plan-menage .plan-menage-zone:focus-visible{outline:2px solid #126ab3}
+
       .pm-reunion{left:4.6%;top:6.5%;width:20.5%;height:44.5%}.pm-foyer{left:26.2%;top:6.5%;width:17.8%;height:21.8%}.pm-pmr{left:45.2%;top:6.5%;width:7.2%;height:21.8%}.pm-femme{left:53.7%;top:6.5%;width:14.1%;height:21.8%}.pm-homme{left:69%;top:6.5%;width:27%;height:21.8%}
       .pm-amical{left:4.6%;top:53%;width:20.5%;height:8%}.pm-radio{left:4.6%;top:62.5%;width:20.5%;height:8%}.pm-bureau{left:4.6%;top:72.5%;width:20.5%;height:21.5%}.pm-remise{left:26.2%;top:30%;width:49%;height:64%}.pm-vsav{left:76.6%;top:30%;width:19.4%;height:64%}
 
@@ -22380,7 +22115,7 @@ function afficherEspaceGarde(){
         <button class="retour-button" data-navigation-equipe onclick="retourAccueilDepuisEspaceEquipe()">← Retour</button>
         <header class="garde-menu-entete"><h1>Espace équipe</h1></header><p id="menages-hors-ligne-statut" role="status">${echapperHTML(texteMenagesEnAttente())}</p>
         <div class="garde-menu-cartes">
-          <button id="travail-equipe-carte" class="garde-menu-carte" onclick="CISTravail.ouvrir()"><span class="ico" aria-hidden="true">✓</span><span><strong>Travail de l’équipe</strong><small>Ouvrir le travail de l’équipe</small></span><b class="fleche">›</b></button>
+          ${utilisateurAPermission("acces_travail_equipe")? `<button id="travail-equipe-carte" class="garde-menu-carte" onclick="CISTravail.ouvrir()"><span class="ico" aria-hidden="true">✓</span><span><strong>Travail de l’équipe</strong><small>Ouvrir le travail de l’équipe</small></span><b class="fleche">›</b></button>` : ""}
           <button class="garde-menu-carte" onclick="ouvrirRubriqueEquipe('menage')"><span class="ico">🧹</span><span><strong>Ménage</strong></span><b class="fleche">›</b></button>
           <button class="garde-menu-carte" onclick="ouvrirRubriqueEquipe('vehicules')"><span class="ico">🚒</span><span><strong>Inventaire véhicule</strong></span><b class="fleche">›</b></button>
           <button class="garde-menu-carte" onclick="CISFormations.ouvrir()"><span class="ico" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 4h6a4 4 0 0 1 3 1.4A4 4 0 0 1 15 4h6v16h-6a4 4 0 0 0-3 1 4 4 0 0 0-3-1H3zM12 5.4V21"/></svg></span><span><strong>Formation</strong></span><b class="fleche">›</b></button>
@@ -22590,7 +22325,8 @@ async function afficherInventaireVehiculeEspaceGarde(){
 }
 async function vehInventaireOuvrirVehicule(id){
  const v=vehInventaireCatalogue.find(x=>x.id===id);if(!v)return;
- vehInventaireAfficher(`<button class="retour-button veh-retour" onclick="afficherInventaireVehiculeEspaceGarde()">← Véhicules</button><h1>${vehInventaireHTML(v.nom)}</h1><div class="veh-card"><p>Contrôler chaque coffre et son matériel, puis terminer l'enregistrement.</p><button class="veh-action" onclick="vehInventaireCommencer('${v.id}')">Réaliser l'inventaire</button></div>`);
+ const estVLHR = /\bVLHR\b/i.test(String(v.nom||'')+' '+String(v.code||''));
+ vehInventaireAfficher(`<button class="retour-button veh-retour" onclick="afficherInventaireVehiculeEspaceGarde()">← Véhicules</button><h1>${vehInventaireHTML(v.nom)}</h1><div class="veh-card"><p>Contrôler chaque coffre et son matériel, puis terminer l'enregistrement.</p><button class="veh-action" onclick="vehInventaireCommencer('${v.id}')">Réaliser l'inventaire</button>${estVLHR?`<button type="button" class="veh-action" style="margin-top:12px" onclick="window.CISControleVLHR?.ouvrir('${v.id}')">Réaliser le contrôle technique</button>`:''}</div>`);
 }
 async function vehInventaireCommencer(id){
  const v=vehInventaireCatalogue.find(x=>x.id===id);if(!v)return;
@@ -22604,32 +22340,189 @@ async function vehInventaireCommencer(id){
  try{
   const sb=obtenirClientSupabase();if(!sb)throw Error('Connexion Supabase indisponible.');
   const charger=async()=>{
-   const z=await sb.from('cis_vehicule_zones').select('id,vehicule_id,nom,cote,ordre,actif,photo_path').eq('vehicule_id',id).eq('actif',true).order('ordre').abortSignal(ac.signal);if(z.error)throw z.error;
-   if(!active())return null;const zones=z.data||[];if(!zones.length)return {zones,materiels:[],anomalies:[],personnels:[]};
-   const m=await sb.from('cis_vehicule_materiels').select('id,zone_id,nom,quantite,etat_reference,notes,ordre,photo_path').in('zone_id',zones.map(x=>x.id)).order('ordre').abortSignal(ac.signal);if(m.error)throw m.error;
+   const z=await sb.from('cis_vehicule_zones').select('id,vehicule_id,nom,cote,ordre,actif,photo_path,parent_id').eq('vehicule_id',id).eq('actif',true).order('ordre').abortSignal(ac.signal);if(z.error)throw z.error;
+   if(!active())return null;const liste=z.data||[],zones=liste.filter(z=>!z.parent_id||liste.some(p=>p.id===z.parent_id&&!p.parent_id));if(!zones.length)return {zones,materiels:[],anomalies:[],personnels:[]};
+   const m=await sb.from('cis_vehicule_materiels').select('id,zone_id,nom,quantite,etat_reference,notes,ordre,photo_path,dates_peremption').in('zone_id',zones.map(x=>x.id)).order('ordre').abortSignal(ac.signal);if(m.error)throw m.error;
    if(!active())return null;
    const signalements=await sb.rpc('inventaires_anomalies',{p_vehicule:id}).abortSignal(ac.signal);if(signalements.error)throw signalements.error;
    if(!active())return null;
    const personnels=listePersonnelAvecAuteur(await chargerUtilisateursEspaceGarde());
-   return {zones,materiels:m.data||[],anomalies:signalements.data||[],personnels};
+   const dernier=await sb.from('cis_inventaires_vehicules').select('details').eq('vehicule_id',id).order('created_at',{ascending:false}).limit(1).abortSignal(ac.signal);
+   if(dernier.error)throw dernier.error;
+   const hopital=await CISSuiviMateriel.lire(id);
+   const contexteUnites=await CISUnites.charger(id);
+   return {zones,materiels:m.data||[],anomalies:signalements.data||[],personnels,hopital,contexteUnites,dernierInventaire:dernier.data?.[0]?.details||[]};
   };
   const resultat=await Promise.race([charger(),new Promise((_,rej)=>{timer=setTimeout(()=>{delaiDepasse=true;ac.abort();rej(Error('Le chargement des coffres prend trop de temps. Vérifie la connexion puis réessaie.'));},15000);})]);
   if(!resultat||!active())return;
   if(!resultat.zones.length){vehInventaireAfficher(`<button class="retour-button veh-retour" onclick="vehInventaireOuvrirVehicule('${id}')">← Retour</button><h1>${vehInventaireHTML(v.nom)}</h1><p>Configure d’abord les coffres dans l’application Admin.</p>`);return;}
   vehInventaireZones=resultat.zones;vehInventaireMateriels=resultat.materiels;
-  vehInventaireSession={vehicule:{id:v.id,nom:v.nom,code:v.code},controles:{},anomalies:resultat.anomalies,participants:personnesAvecAuteur([]),personnels:resultat.personnels};
+  // Retain missing unit identity from the last inventory, without auto-confirming present expiries.
+  const controlesPrecedents={};
+  for(const zone of resultat.dernierInventaire||[]){
+   if(!Array.isArray(zone.materiels))continue;
+   for(const m of zone.materiels){
+    if(!m.materiel_id)continue;
+    const actuel=resultat.materiels.find(x=>String(x.id)===String(m.materiel_id));
+    if(!actuel)continue;
+    const autoritatif=(resultat.contexteUnites||[]).some(c=>String(c.id)===String(actuel.id))||(resultat.anomalies||[]).some(a=>String(a.materiel_id)===String(actuel.id)&&a.quantite_constatee!=null);
+    const q=autoritatif?quantiteVSAVDisponible(actuel,{anomalies:resultat.anomalies,hopital:resultat.hopital||[]}):Number(m.quantite_constatee);
+    if(!Number.isInteger(q)||q<0)continue;
+    const absentes=(m.peremptions_controle||[]).filter(x=>x.action==='absente').map(x=>({
+     unite:Number(x.unite),initiale:actuel.dates_peremption?.[Number(x.unite)-1],
+     date:actuel.dates_peremption?.[Number(x.unite)-1],action:'absente',identification:'selection_utilisateur'
+    })).filter(x=>x.initiale).slice(0,Math.max(0,Number(actuel.quantite)-q));
+    if(!controlesPrecedents[actuel.zone_id])controlesPrecedents[actuel.zone_id]={};
+    controlesPrecedents[actuel.zone_id][actuel.id]={reference_seulement:autoritatif,hopital_quantite:autoritatif?(resultat.hopital||[]).filter(h=>h.inventaire_id===actuel.id&&h.etape<2).reduce((n,h)=>n+Number(h.quantite),0):Number(m.hopital_quantite||0),quantite_constatee:q,etat:q===0?null:null,peremptions_controle:absentes,observation:''};
+   }
+  }
+  vehInventaireSession={contexteUnites:resultat.contexteUnites||[],identifiantControle:genererUUID(),vehicule:{id:v.id,nom:v.nom,code:v.code},controles:controlesPrecedents,anomalies:resultat.anomalies,participants:personnesAvecAuteur([]),personnels:resultat.personnels};
+  CISSuiviMateriel.appliquer(vehInventaireSession,vehInventaireMateriels,resultat.hopital||[]);
   vehInventaireAfficherZones();
  }catch(e){
   if(!page?.isConnected||String(utilisateurConnecte?.id||'')!==compte)return;
   vehInventaireAfficher(`<div data-veh-inventaire-erreur="${vehInventaireHTML(id)}"><button class="retour-button veh-retour" onclick="vehInventaireOuvrirVehicule('${id}')">← Retour</button><h1>${vehInventaireHTML(v.nom)}</h1><p role="status">${vehInventaireHTML(delaiDepasse?'Le serveur ne répond pas. Vérifie la connexion puis réessaie.':e.message||'Chargement impossible.')}</p><button type="button" class="veh-action" onclick="vehInventaireCommencer('${id}')">Réessayer</button></div>`);
  }finally{clearTimeout(timer);observation.disconnect();if(vehInventaireChargementActif===ac)vehInventaireChargementActif=null;}
 }
+async function vehInventaireReprendreEnvoi(id){
+ const compte=String(utilisateurConnecte?.id||'');
+ try{
+  if(vehInventaireSession&&!(await afficherConfirmationCIS('Quitter la saisie actuelle pour reprendre cet inventaire en attente ?')))return;
+  const payload=await CISSynchronisationFiable.debuterRecontrole(id);
+  if(String(utilisateurConnecte?.id||'')!==compte)throw Error('Le compte connecté a changé.');
+  vehInventaireSession=null;
+  const sb=obtenirClientSupabase(),{data,error}=await sb.from('cis_vehicules').select('id,nom,code,actif').eq('id',payload.vehicule_id).eq('actif',true).single();
+  if(error)throw error;
+  if(String(utilisateurConnecte?.id||'')!==compte)throw Error('Le compte connecté a changé.');
+  if(!vehInventaireCatalogue.some(v=>v.id===data.id))vehInventaireCatalogue.push(data);
+  await vehInventaireCommencer(data.id);
+  const session=vehInventaireSession;if(!session||session.vehicule.id!==data.id||String(utilisateurConnecte?.id||'')!==compte)return;
+  session.repriseEnvoiId=id;
+  session.participants=personnesAvecAuteur(payload.personnes_presentes||[]);
+  let nb=0;
+  for(const z of payload.details||[]){
+   if(z.type==='technique'){session.technique={...z};continue;}
+   if(z.type==='annexe'){session.annexe={...z};continue;}
+   for(const ancien of (Array.isArray(z.materiels)?z.materiels:[])){
+    const actuel=vehInventaireMateriels.find(m=>m.id===ancien.materiel_id);if(!actuel)continue;
+    if(CISUnites.actif(actuel)){nb++;continue;}
+    // Restore ordinary answers only when the configured item is unchanged.
+    // Tracked units are checked again against today's QR/expiry/quantity context.
+    if(Number(actuel.quantite)!==Number(ancien.quantite))continue;
+    const references=ancien.dates_peremption_reference||[];
+    if(JSON.stringify(actuel.dates_peremption||[])!==JSON.stringify(references))continue;
+    if(!session.controles[actuel.zone_id])session.controles[actuel.zone_id]={};
+    session.controles[actuel.zone_id][actuel.id]={...ancien,reference_seulement:false,quantite_constatee:ancien.quantite_constatee??ancien.quantite};
+   }
+  }
+  vehInventaireAfficherZones();
+  alert('Inventaire repris : les réponses compatibles sont restaurées. Vérifie les zones incomplètes'+(nb?', dont '+nb+' matériel(s) avec contrôle QR/niveau à refaire':'')+'. La copie initiale reste conservée. La reprise sera datée de sa nouvelle validation.');
+ }catch(e){alert('Reprise impossible : '+(e.message||e)+'. La copie en attente est conservée.');}
+}
+window.vehInventaireReprendreEnvoi=vehInventaireReprendreEnvoi;
+function vehDatesAControler(m){return (m.dates_peremption||[]).map((date,i)=>({date,unite:i+1})).filter(x=>x.date);}
+function vehDateValide(date){return /^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date+'T00:00:00Z'))&&new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;}
+function vehPeremptionsHTML(m,valeur){
+ if(CISUnites.actif(m))return CISUnites.html(m,valeur);
+ const controles=valeur.peremptions_controle||[];
+ return vehDatesAControler(m).map(x=>{
+  const c=controles.find(c=>c.unite===x.unite),date=c?.date||x.date;
+  // Ne précocher que les absences choisies explicitement par l'utilisateur.
+  const absent=c?.action==='absente'&&c?.identification==='selection_utilisateur';
+  return `<fieldset data-peremption-unite="${x.unite}" style="margin:12px 0;padding:12px;border:1px solid #bdc9d3;border-radius:10px"><legend>Unité ${x.unite} — péremption ${vehInventaireHTML(x.date.split('-').reverse().join('/'))}</legend><label data-veh-absence-choix hidden style="display:block;margin:8px 0"><input type="checkbox" data-veh-unite-absente ${absent?'checked':''} onchange="vehInventaireSynchroniserQuantite(this.closest('[data-materiel]'))"> Cette unité est absente</label><div data-veh-controle-present><div style="display:flex;gap:12px;flex-wrap:wrap;margin:10px 0"><label><input type="radio" name="peremption-${m.id}-${x.unite}" value="confirmer" ${c?.action==='confirmer'?'checked':''} onchange="vehPeremptionChoix(this)"> Confirmer</label><label><input type="radio" name="peremption-${m.id}-${x.unite}" value="modifier" ${c?.action==='modifier'?'checked':''} onchange="vehPeremptionChoix(this)"> Modifier</label></div><label data-peremption-nouvelle ${c?.action==='modifier'?'':'hidden'}>Nouvelle date<input type="date" value="${vehInventaireHTML(date)}" data-peremption-date style="display:block;padding:10px;font:inherit;font-size:16px;max-width:100%;box-sizing:border-box"></label></div><small data-peremption-erreur role="status"></small></fieldset>`;
+ }).join('');
+}
+function vehPeremptionChoix(input){const f=input.closest('[data-peremption-unite]');f.querySelector('[data-peremption-nouvelle]').hidden=input.value!=='modifier';f.querySelector('[data-peremption-erreur]').textContent='';}
+function vehInventaireSynchroniserQuantite(carte){
+ if(!carte)return;
+ CISUnites.ajuster(carte);
+ const input=carte.querySelector('input[type="number"]'),attendue=Number(carte.dataset.quantiteAttendue);
+ const quantite=input&&input.value.trim()!==''?Number(input.value):NaN;
+ const valide=Number.isInteger(quantite)&&quantite>=0;
+ const manque=valide?Math.max(0,attendue-quantite):0;
+ const lignes=[...carte.querySelectorAll('[data-peremption-unite]')];
+ if(carte.dataset.editionAbsentes===undefined){const coches=carte.querySelectorAll('[data-veh-unite-absente]:checked').length;carte.dataset.editionAbsentes=manque>0&&quantite>0&&coches!==manque?'oui':'non';}
+ const editer=carte.dataset.editionAbsentes==='oui';
+ // Avec une quantité nulle, toutes les unités sont automatiquement absentes.
+ // Sinon, l'utilisateur choisit précisément les unités absentes selon leur date.
+ lignes.forEach(f=>{
+  const choix=f.querySelector('[data-veh-unite-absente]');
+  const selection=f.querySelector('[data-veh-absence-choix]');
+  if(selection){selection.hidden=!(valide&&manque>0&&quantite>0);selection.style.display=selection.hidden?'none':'block';}
+  if(choix){choix.checked=valide&&quantite===0?true:(valide&&manque===0?false:choix.checked);choix.disabled=valide&&quantite===0;}
+  const absent=valide&&quantite===0||!!choix?.checked;
+  f.hidden=absent&&!editer;
+  const controle=f.querySelector('[data-veh-controle-present]');if(controle)controle.hidden=absent;
+  f.querySelectorAll('[data-veh-controle-present] input').forEach(el=>{el.disabled=absent;});
+  const erreur=f.querySelector('[data-peremption-erreur]');if(erreur)erreur.textContent='';
+ });
+ const etats=carte.querySelector('.veh-etat');
+ if(etats){etats.hidden=valide&&quantite===0;etats.querySelectorAll('input[type="radio"]').forEach(el=>{el.disabled=valide&&quantite===0;if(valide&&quantite===0)el.checked=false;});}
+ let note=carte.querySelector('[data-veh-absence-info]');
+ if(!note){note=document.createElement('p');note.setAttribute('data-veh-absence-info','');note.className='veh-muted';(etats||carte).insertAdjacentElement('afterend',note);}
+ const cochees=lignes.filter(f=>f.querySelector('[data-veh-unite-absente]')?.checked).length;
+ note.textContent=valide&&quantite===0?`Aucun matériel présent : aucune péremption ni aucun statut à confirmer.`:
+  manque>0?(lignes.length?`Matériel manquant : ${manque}. Sélectionne exactement ${manque} unité(s) absente(s) selon leur péremption. Sélectionnées : ${cochees}/${manque}.`:`Matériel manquant : ${manque} (déduit automatiquement de la quantité).`):
+  quantite>attendue?'Quantité supérieure au prévu : les unités supplémentaires ne possèdent pas encore de date de péremption individuelle.':'';
+ if(lignes.length&&manque>0&&quantite>0){
+  let bouton=carte.querySelector('[data-veh-modifier-absentes]');
+  if(!bouton){bouton=document.createElement('button');bouton.type='button';bouton.setAttribute('data-veh-modifier-absentes','');bouton.style.cssText='display:block;margin:8px 0;padding:9px 12px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#155eaa;font:inherit';note.insertAdjacentElement('afterend',bouton);}
+  bouton.hidden=false;
+  bouton.textContent=editer?'Terminer le choix des bouteilles absentes':'Modifier la bouteille absente';
+  bouton.onclick=()=>{
+   if(carte.dataset.editionAbsentes==='oui'&&cochees!==manque){alert('Sélectionne exactement '+manque+' bouteille(s) absente(s).');return;}
+   carte.dataset.editionAbsentes=carte.dataset.editionAbsentes==='oui'?'non':'oui';
+   vehInventaireSynchroniserQuantite(carte);
+  };
+ }else{const bouton=carte.querySelector('[data-veh-modifier-absentes]');if(bouton)bouton.hidden=true;}
+}
+function vehLirePeremptions(m,carte){
+ if(CISUnites.actif(m))return CISUnites.lire(m,carte);
+ const input=carte.querySelector('input[type="number"]'),quantite=input&&input.value.trim()!==''?Number(input.value):NaN;
+ if(!Number.isInteger(quantite)||quantite<0)throw Error(m.nom+' : quantité invalide.');
+ const dates=vehDatesAControler(m),manque=Math.max(0,Number(m.quantite)-quantite);
+ const selection=dates.filter(x=>carte.querySelector(`[data-peremption-unite="${x.unite}"] [data-veh-unite-absente]`)?.checked);
+ if(quantite>0&&manque>0&&dates.length>0&&dates.length<Number(m.quantite))throw Error(m.nom+' : les dates de toutes les unités prévues doivent être enregistrées pour identifier la bouteille absente.');
+ if(quantite>0&&dates.length>0&&selection.length!==manque)throw Error(m.nom+' : sélectionne exactement '+manque+' unité(s) absente(s) selon leur date de péremption (actuellement '+selection.length+').');
+ return dates.map(x=>{
+  const f=carte.querySelector(`[data-peremption-unite="${x.unite}"]`);
+  const absent=quantite===0||!!f?.querySelector('[data-veh-unite-absente]')?.checked;
+  if(absent)return {unite:x.unite,initiale:x.date,date:x.date,action:'absente',identification:'selection_utilisateur'};
+  const action=f?.querySelector('input[type="radio"]:checked')?.value;
+  const date=action==='confirmer'?x.date:f?.querySelector('[data-peremption-date]')?.value;
+  if(!['confirmer','modifier'].includes(action)||!vehDateValide(date||'')){
+   if(f)f.querySelector('[data-peremption-erreur]').textContent='Confirme ou modifie cette date.';
+   throw Error(m.nom+' — unité '+x.unite+' : confirme ou modifie la péremption.');
+  }
+  return {unite:x.unite,initiale:x.date,date,action};
+ });
+}
+function vehPeremptionsCompletes(m,c){
+ if(CISUnites.actif(m))return CISUnites.complet(m,c);
+ const quantite=Number(c?.quantite_constatee),attendue=Number(m.quantite);
+ if(!c||!Number.isInteger(quantite)||quantite<0)return false;
+ if(quantite>0&&!['bon','a_surveiller','hs'].includes(c.etat))return false;
+ if(quantite===0&&c.etat!==null)return false;
+ const dates=vehDatesAControler(m),lignes=c.peremptions_controle||[],manque=Math.max(0,attendue-quantite);
+ if(quantite>0&&manque>0&&dates.length>0&&dates.length<attendue)return false;
+ if(dates.length>0&&lignes.filter(p=>p.action==='absente').length!==Math.min(manque,dates.length))return false;
+ return dates.every(x=>lignes.some(p=>p.unite===x.unite&&p.initiale===x.date&&(
+  p.action==='absente'&&p.identification==='selection_utilisateur'||
+  ['confirmer','modifier'].includes(p.action)&&vehDateValide(p.date)
+ )));
+}
+function vehInventaireSousZones(id){return vehInventaireZones.filter(z=>z.parent_id===id);}
+function vehInventaireCheminZone(z){const p=vehInventaireZones.find(p=>p.id===z.parent_id);return p?p.nom+' › '+z.nom:z.nom;}
+function vehInventaireZoneControleComplet(id){const ms=vehInventaireMateriels.filter(m=>m.zone_id===id),c=vehInventaireSession?.controles[id];return ms.length?!!c&&ms.every(m=>vehPeremptionsCompletes(m,c[m.id])):vehInventaireSousZones(id).length>0||!!c;}
+function vehInventaireZoneComplete(id){return vehInventaireZoneControleComplet(id)&&vehInventaireSousZones(id).every(z=>vehInventaireZoneControleComplet(z.id));}
+function vehInventaireZonesAControler(){return vehInventaireZones.filter(z=>vehInventaireMateriels.some(m=>m.zone_id===z.id)||!vehInventaireSousZones(z.id).length);}
+function vehInventaireCarteZone(z){const enfants=vehInventaireSousZones(z.id),finie=vehInventaireZoneComplete(z.id),commence=vehInventaireSession?.controles[z.id]||enfants.some(e=>vehInventaireSession?.controles[e.id]);return `<div class="veh-zone ${finie?'terminee':''}" style="cursor:default"><div class="veh-zone-identite">${vehPhotoMiniature(z.photo_path,'zone')}<button type="button" class="veh-zone-ouvrir" style="border:0;background:transparent;color:inherit;font:inherit;font-weight:inherit;text-align:left;cursor:pointer;flex:1;padding:4px" onclick="vehInventaireOuvrirZone('${z.id}')">${finie?'✓':'●'} ${vehInventaireHTML(z.nom)}${enfants.length?`<small style="display:block">${enfants.length} sous-catégorie${enfants.length>1?'s':''}</small>`:''}</button></div><small>${finie?'Enregistré':commence?'Incomplet':'À contrôler'}</small></div>`;}
 function vehInventaireAfficherZones(){
  const session=vehInventaireSession;if(!session)return;initialiserStyleEspaceGardeUtilisateur();initialiserStyleActionsEquipe();
- const nb=vehInventaireZones.filter(z=>CISTechnique.coffreComplet(z.id)).length;
- const total=vehInventaireZones.length+2,realises=nb+(CISTechnique.techniqueComplete(session.technique)?1:0)+(CISTechnique.annexeComplete(session.annexe)?1:0);
+ const aControler=vehInventaireZonesAControler(),nb=aControler.filter(z=>vehInventaireZoneControleComplet(z.id)).length;
+ const total=aControler.length+2,realises=nb+(CISTechnique.techniqueComplete(session.technique)?1:0)+(CISTechnique.annexeComplete(session.annexe)?1:0);
  const zone=(nom,complet,commence,action,photo='')=>`<div class="veh-zone ${complet?'terminee':''}" style="cursor:default"><div class="veh-zone-identite">${photo}<button type="button" class="veh-zone-ouvrir" style="border:0;background:transparent;color:inherit;font:inherit;font-weight:inherit;text-align:left;cursor:pointer;flex:1;padding:4px" onclick="${action}">${complet?'✓':'●'} ${vehInventaireHTML(nom)}</button></div><small>${complet?'Enregistré':commence?'Incomplet':'À contrôler'}</small></div>`;
- vehInventaireAfficher(`<div class="veh-inventaire-contenu"><button class="retour-button veh-retour" onclick="vehInventaireQuitter()">← Retour</button><h1>${vehInventaireHTML(session.vehicule.nom)}</h1><p class="veh-muted">Inventaire en cours · ${realises}/${total} rubriques contrôlées</p><div class="veh-progress"><div style="width:${100*realises/total}%"></div></div><div class="veh-card"><strong>Zones de contrôle</strong><p class="veh-muted">Sélectionne chaque zone pour contrôler son matériel. Les zones validées apparaissent en vert.</p>${vehInventaireZones.map(z=>zone(z.nom,CISTechnique.coffreComplet(z.id),session.controles[z.id],`vehInventaireOuvrirZone('${z.id}')`,vehPhotoMiniature(z.photo_path,'zone'))).join('')}${zone('Technique',CISTechnique.techniqueComplete(session.technique),session.technique,'CISTechnique.ouvrir()')}${zone('Annexe',CISTechnique.annexeComplete(session.annexe),session.annexe,'CISTechnique.ouvrirAnnexe()')}</div><section class="veh-card" id="veh-personnel"><h2>Personnel</h2><div class="heures-chips" id="veh-personnes-selectionnees"></div><div class="heures-recherche-wrap"><input class="heures-input" id="veh-recherche-personnel" type="search" placeholder="Écris les premières lettres d’un nom…" autocomplete="off" aria-label="Rechercher une personne à ajouter" aria-controls="veh-resultats-personnel" oninput="vehInventaireRechercherPersonnel()"><div class="heures-resultats" id="veh-resultats-personnel"></div></div></section><button type="button" class="veh-action" onclick="vehInventaireTerminer()">Terminer l'enregistrement</button></div>`);
+ vehInventaireAfficher(`<div class="veh-inventaire-contenu"><button class="retour-button veh-retour" onclick="vehInventaireQuitter()">← Retour</button><h1>${vehInventaireHTML(session.vehicule.nom)}</h1><p class="veh-muted">Inventaire en cours · ${realises}/${total} rubriques contrôlées</p><div class="veh-progress"><div style="width:${100*realises/total}%"></div></div><div class="veh-card"><strong>Zones de contrôle</strong><p class="veh-muted">Sélectionne chaque zone pour contrôler son matériel. Les zones validées apparaissent en vert.</p>${vehInventaireZones.filter(z=>!z.parent_id).map(vehInventaireCarteZone).join('')}${zone('Technique',CISTechnique.techniqueComplete(session.technique),session.technique,'CISTechnique.ouvrir()')}${zone('Annexe',CISTechnique.annexeComplete(session.annexe),session.annexe,'CISTechnique.ouvrirAnnexe()')}</div><section class="veh-card" id="veh-personnel"><h2>Personnel</h2><div class="heures-chips" id="veh-personnes-selectionnees"></div><div class="heures-recherche-wrap"><input class="heures-input" id="veh-recherche-personnel" type="search" placeholder="Écris les premières lettres d’un nom…" autocomplete="off" aria-label="Rechercher une personne à ajouter" aria-controls="veh-resultats-personnel" oninput="vehInventaireRechercherPersonnel()"><div class="heures-resultats" id="veh-resultats-personnel"></div></div></section><button type="button" class="veh-action" onclick="vehInventaireTerminer()">Terminer l'enregistrement</button></div>`);
  vehInventaireActualiserPersonnel();
 }
 function vehInventaireActualiserPersonnel(){const session=vehInventaireSession,box=document.getElementById('veh-personnes-selectionnees');if(!session||!box)return;session.participants=personnesAvecAuteur(session.participants);const personnes=listePersonnelAvecAuteur(session.personnels||[]),moi=String(personnelConnecteSaisie()?.id||'');box.innerHTML=session.participants.map(id=>{const p=personnes.find(p=>String(p.id)===id),nom=p?[p.prenom,p.nom].filter(Boolean).join(' '):'Personnel';return `<span class="heures-chip">${vehInventaireHTML(nom)}${id===moi?' <small>(toi)</small>':` <button type="button" onclick="vehInventaireRetirerPersonnel('${vehInventaireHTML(id)}')" aria-label="Retirer ${vehInventaireHTML(nom)}">×</button>`}</span>`;}).join('');}
@@ -22649,30 +22542,83 @@ function vehInventaireActualiserQuantite(input){
  const attendue=Number(carte.dataset.quantiteAttendue);
  const valeur=input.value.trim()===''?NaN:Number(input.value);
  const erreur=!Number.isInteger(valeur)||valeur<0||valeur!==attendue;
+ if(Number.isInteger(valeur)&&valeur>=0){const selected=carte.querySelectorAll('[data-veh-unite-absente]:checked').length;if(valeur>0&&selected!==Math.max(0,attendue-valeur))carte.dataset.editionAbsentes='oui';}
+ vehInventaireSynchroniserQuantite(carte);
  carte.querySelectorAll('.veh-quantite-statut').forEach(e=>{
   e.classList.toggle('veh-quantite-erreur',erreur);
   e.textContent=erreur?(Number.isInteger(valeur)&&valeur>=0&&valeur<attendue?'Matériel manquant : ':'Écart de quantité : ')+(Number.isInteger(valeur)&&valeur>=0?valeur:'à renseigner')+' / '+attendue:'Quantité conforme';
  });
 }
-function quantiteVSAVDisponible(m,session){const a=(session?.anomalies||[]).find(a=>a.materiel_id===m.id&&a.source==='utilisation_pharmacie');return a?.quantite_constatee??m.quantite;}
-function vehInventaireOuvrirZone(id){
+let actualisationHopitalInventaireEnCours = false;
+async function actualiserHopitalInventaire() {
+ const session = vehInventaireSession;
+ if (!session || actualisationHopitalInventaireEnCours || !navigator.onLine) return;
+ actualisationHopitalInventaireEnCours = true;
+ try {
+  const suivis = await CISSuiviMateriel.lire(session.vehicule.id);
+  if (session !== vehInventaireSession) return;
+  const anciens = session.hopital || [];
+  CISSuiviMateriel.appliquer(session, vehInventaireMateriels, suivis);
+  document.querySelectorAll(".veh-inventaire-contenu [data-materiel]").forEach(carte => {
+   const id = carte.dataset.materiel;
+   const avant = anciens.filter(h=>h.inventaire_id===id).reduce((n,h)=>n+Number(h.quantite),0);
+   const apres = suivis.filter(h=>h.inventaire_id===id).reduce((n,h)=>n+Number(h.quantite),0);
+   const input = carte.querySelector('input[type="number"]');
+   if (input && avant !== apres && input.value.trim() !== "") {
+    input.value = Math.max(0,Number(input.value)+avant-apres);
+    vehInventaireActualiserQuantite(input);
+   }
+   const note = carte.querySelector("[data-hopital-note]");
+   if (note) {
+    note.textContent = CISSuiviMateriel.note(session,id);
+    note.hidden = !note.textContent;
+   }
+  });
+ } finally { actualisationHopitalInventaireEnCours = false; }
+}
+setInterval(()=>{
+ if (!document.hidden && document.querySelector(".veh-inventaire-contenu [data-materiel]"))
+  void actualiserHopitalInventaire().catch(e=>console.warn("Actualisation du suivi hôpital",e.message));
+},15000);
+
+function quantiteVSAVDisponible(m,session){
+ const lignes=(session?.anomalies||[]).filter(a=>String(a.materiel_id)===String(m.id));
+ const a=lignes.find(a=>a.source==='utilisation_pharmacie')||lignes.find(a=>a.quantite_constatee!=null&&Number.isInteger(Number(a.quantite_constatee)));
+ return Math.max(0,Number(a?.quantite_constatee??m.quantite)-(session?.hopital||[]).filter(h=>String(h.inventaire_id)===String(m.id)&&h.etape<2).reduce((n,h)=>n+Number(h.quantite),0));
+}
+async function vehInventaireOuvrirZone(id){
  if(id==='__technique'){CISTechnique.ouvrir();return;}
  const session=vehInventaireSession,z=vehInventaireZones.find(x=>x.id===id);if(!session||!z)return;
+ try{
+  const [hopital,signalements]=await Promise.all([CISSuiviMateriel.lire(session.vehicule.id),obtenirClientSupabase().rpc('inventaires_anomalies',{p_vehicule:session.vehicule.id})]);
+  if(signalements.error)throw signalements.error;if(session!==vehInventaireSession)return;
+  session.anomalies=signalements.data||[];CISSuiviMateriel.appliquer(session,vehInventaireMateriels,hopital);
+  for(const m of vehInventaireMateriels){const c=session.controles[m.zone_id]?.[m.id];if(c?.reference_seulement){const q=quantiteVSAVDisponible(m,session);if(c.quantite_constatee!==q)c.peremptions_controle=[];c.quantite_constatee=q;if(q===0)c.etat=null;}}
+ }
+ catch(e){alert("Suivi hôpital indisponible : "+e.message);return;}
  const materiels=vehInventaireMateriels.filter(m=>m.zone_id===id);
- const precedent=session.controles[id]||{};
- vehInventaireAfficher(`<div class="veh-inventaire-contenu"><button class="retour-button veh-retour" onclick="vehInventaireAfficherZones()">← Coffres</button><h1>${vehInventaireHTML(z.nom)}</h1>${vehPhotoMiniature(z.photo_path,"detail")}<p class="veh-muted">Choisis l'état de chaque matériel. Appuie sur son nom pour ajouter une observation ou modifier la quantité constatée.</p><div id="veh-materiels">${materiels.length?materiels.map(m=>{const alerte=(session.anomalies||[]).find(a=>a.materiel_id===m.id);const valeur=precedent[m.id]||{},q=valeur.quantite_constatee??quantiteVSAVDisponible(m,session),ecart=Number(q)!==Number(m.quantite);return `<div class="veh-materiel-ligne" data-materiel="${m.id}" data-quantite-attendue="${Number(m.quantite)}"><div class="veh-materiel-haut"><button type="button" class="veh-materiel-ouvrir" aria-expanded="false" onclick="vehInventaireBasculerMateriel('${m.id}')"><strong>${vehInventaireHTML(m.nom)}</strong><small>Prévu : <b>${Number(m.quantite)}</b> ${ecart?`· <span class="veh-quantite-erreur">${Number(q)<Number(m.quantite)?'Matériel manquant':'Constaté'} : ${Number(q)}</span>`:''}</small></button><span class="veh-materiel-chevron" aria-hidden="true">⌄</span></div>${alerte?`<p role="note" style="padding:12px;border-radius:9px;background:${alerte.etat==='hs'?'#ffe1e1':'#fff0b3'};color:#442b25;border:2px solid ${alerte.etat==='hs'?'#bc2525':'#bc8d13'}"><strong>${alerte.source==='utilisation_pharmacie'?'Matériel manquant — réarmement en attente'+(alerte.etat==='hs'?' · HS':''):'Dernier signalement : '+(alerte.etat==='hs'?'HS':'À surveiller')}</strong>${alerte.observation?'<br>'+vehInventaireHTML(alerte.observation):''}<br><small>${new Date(alerte.date).toLocaleString('fr-FR')}</small></p>`:''}<div class="veh-etat">${[["bon","Bon"],["a_surveiller","À surveiller"],["hs","HS"]].map(([val,lib])=>`<label><input type="radio" name="etat-${m.id}" value="${val}" ${valeur.etat===val?"checked":""}> ${lib}</label>`).join("")}</div><div class="veh-materiel-details">${vehPhotoMiniature(m.photo_path,"materiel")}<label class="veh-quantite-saisie"><strong>Quantité constatée</strong><input type="number" min="0" step="1" inputmode="numeric" value="${Number(q)}" oninput="vehInventaireActualiserQuantite(this)" aria-label="Quantité constatée de ${vehInventaireHTML(m.nom)}"></label><p class="veh-quantite-statut ${ecart?'veh-quantite-erreur':''}">${ecart?`${Number(q)<Number(m.quantite)?'Matériel manquant':'Écart de quantité'} : ${Number(q)} / ${Number(m.quantite)}`:'Quantité conforme'}</p><label>Observation<textarea class="veh-note" rows="2" placeholder="Observation (facultatif)">${vehInventaireHTML(valeur.observation||"")}</textarea></label></div></div>`}).join(""):'<p>Aucun matériel configuré pour cette zone.</p>'}</div><button class="veh-action" onclick="vehInventaireEnregistrerZone('${id}')">Enregistrer ce coffre</button></div>`);
+ const precedent=session.controles[id]||{},enfants=vehInventaireSousZones(id),parent=vehInventaireZones.find(p=>p.id===z.parent_id);
+ vehInventaireAfficher(`<div class="veh-inventaire-contenu" data-veh-zone="${z.id}"><button class="retour-button veh-retour" onclick="${parent?`vehInventaireOuvrirZone('${parent.id}')`:'vehInventaireAfficherZones()'}">← Retour</button><h1>${vehInventaireHTML(z.nom)}</h1><p class="veh-muted">${vehInventaireHTML(session.vehicule.nom+' › '+vehInventaireCheminZone(z))}</p>${enfants.length?`<section class="veh-card"><h2>Sous-catégories</h2>${enfants.map(vehInventaireCarteZone).join('')}</section>`:''}${vehPhotoMiniature(z.photo_path,"detail")}<p class="veh-muted">Choisis l'état du matériel présent. En cas de quantité manquante, sélectionne la bouteille absente uniquement lorsque des dates de péremption sont enregistrées.</p><div id="veh-materiels">${materiels.length?materiels.map(m=>{const alerte=(session.anomalies||[]).find(a=>a.materiel_id===m.id);const valeur=precedent[m.id]||{},q=valeur.quantite_constatee??quantiteVSAVDisponible(m,session),ecart=Number(q)!==Number(m.quantite);return `<div class="veh-materiel-ligne" data-materiel="${m.id}" data-quantite-attendue="${Number(m.quantite)}"><div class="veh-materiel-haut"><button type="button" class="veh-materiel-ouvrir" aria-expanded="false" onclick="vehInventaireBasculerMateriel('${m.id}')"><strong>${vehInventaireHTML(m.nom)}</strong><small>Prévu : <b>${Number(m.quantite)}</b> ${ecart?`· <span class="veh-quantite-erreur">${Number(q)<Number(m.quantite)?'Matériel manquant':'Constaté'} : ${Number(q)}</span>`:''}</small></button><span class="veh-materiel-chevron" aria-hidden="true">⌄</span></div>${alerte?`<p role="note" style="padding:12px;border-radius:9px;background:${alerte.etat==='hs'?'#ffe1e1':'#fff0b3'};color:#442b25;border:2px solid ${alerte.etat==='hs'?'#bc2525':'#bc8d13'}"><strong>${alerte.source==='utilisation_pharmacie'?'Matériel manquant — réarmement en attente'+(alerte.etat==='hs'?' · HS':''):'Dernier signalement : '+(alerte.etat==='hs'?'HS':'À surveiller')}</strong>${alerte.observation?'<br>'+vehInventaireHTML(alerte.observation):''}<br><small>${new Date(alerte.date).toLocaleString('fr-FR')}</small></p>`:''}<p data-hopital-note ${CISSuiviMateriel.note(session,m.id)?"":"hidden"} style="padding:12px;background:#fff0c2;border:1px solid #ad7610;border-radius:9px">${vehInventaireHTML(CISSuiviMateriel.note(session,m.id))}</p><div class="veh-etat">${[["bon","Bon"],["a_surveiller","À surveiller"],["hs","HS"]].map(([val,lib])=>`<label><input type="radio" name="etat-${m.id}" value="${val}" ${valeur.etat===val?"checked":""}> ${lib}</label>`).join("")}</div>${vehPeremptionsHTML(m,valeur)}<div class="veh-materiel-details">${vehPhotoMiniature(m.photo_path,"materiel")}<label class="veh-quantite-saisie"><strong>Quantité constatée</strong><input type="number" min="0" step="1" inputmode="numeric" value="${Number(q)}" oninput="vehInventaireActualiserQuantite(this)" aria-label="Quantité constatée de ${vehInventaireHTML(m.nom)}"></label><p class="veh-quantite-statut ${ecart?'veh-quantite-erreur':''}">${ecart?`${Number(q)<Number(m.quantite)?'Matériel manquant':'Écart de quantité'} : ${Number(q)} / ${Number(m.quantite)}`:'Quantité conforme'}</p><label>Observation<textarea class="veh-note" rows="2" placeholder="Observation (facultatif)">${vehInventaireHTML(valeur.observation||"")}</textarea></label></div></div>`}).join(""):(enfants.length?'':'<p>Aucun matériel configuré pour cette zone.</p>')}</div><button class="veh-action" onclick="vehInventaireEnregistrerZone('${id}')">Enregistrer ${parent?'cette sous-catégorie':'cette catégorie'}</button></div>`);
+ document.querySelectorAll('[data-materiel]').forEach(vehInventaireSynchroniserQuantite);
 }
 function vehInventaireEnregistrerZone(id){
  const session=vehInventaireSession;if(!session)return;
  const controles={};for(const m of vehInventaireMateriels.filter(x=>x.zone_id===id)){
-  const card=document.querySelector(`[data-materiel="${m.id}"]`),etat=card?.querySelector('input[type="radio"]:checked')?.value;
+  const card=document.querySelector(`[data-materiel="${m.id}"]`),etat=card?.querySelector('.veh-etat input[type="radio"]:checked')?.value;
   // Un contrôle non renseigné reste explicitement incomplet dans le rapport.
   const input=card.querySelector('input[type="number"]');
   const quantite=input.value.trim()===''?NaN:Number(input.value);
   if(!Number.isInteger(quantite)||quantite<0){card.classList.add('ouvert');input.focus();alert('Indique une quantité constatée valide pour '+m.nom+'.');return;}
-  controles[m.id]={etat:etat||null,observation:card.querySelector('textarea')?.value?.trim()||"",quantite_constatee:quantite};
+  if(quantite>0&&!etat){card.classList.add('ouvert');alert('Sélectionne le statut du matériel présent : '+m.nom+'.');return;}
+  let peremptions;try{peremptions=vehLirePeremptions(m,card);}catch(e){alert(e.message);return;}
+  controles[m.id]={controle_unites:card.__controleUnites||[],hopital_quantite:(session.hopital||[]).filter(h=>h.inventaire_id===m.id).reduce((n,h)=>n+Number(h.quantite),0),peremptions_controle:peremptions,etat:quantite===0?null:(etat||null),observation:card.querySelector('textarea')?.value?.trim()||"",quantite_constatee:quantite};
  }
- session.controles[id]=controles;vehInventaireAfficherZones();
+ session.controles[id]=controles;session.revisionControles=(session.revisionControles||0)+1;
+ const zone=vehInventaireZones.find(z=>z.id===id);
+ // Rester dans la catégorie tant qu'un de ses contrôles reste à compléter.
+ if(zone?.parent_id&&!vehInventaireZoneComplete(zone.parent_id)){
+  vehInventaireOuvrirZone(zone.parent_id);
+ }else vehInventaireAfficherZones();
 }
 let vehInventaireEnregistrementEnCours=false;
 async function vehInventaireTerminer(){
@@ -22682,17 +22628,50 @@ async function vehInventaireTerminer(){
 }
 async function vehInventaireTerminerInterne(){
  const session=vehInventaireSession;if(!session)return;
+ if(session.envoiId){
+  CISSynchronisationFiable.afficher('Vérification de l’inventaire envoyé…');
+  try{
+   await CISSynchronisationFiable.synchroniserInventaires();
+   if(CISSynchronisationFiable.lire().some(x=>x.id===session.envoiId)){
+    const e=CISSynchronisationFiable.erreurInventaire(session.envoiId)||CISSynchronisationFiable.lire().find(x=>x.erreur)?.erreur;
+    alert('Inventaire toujours en attente. La copie validée est conservée.'+(e?'\n\n'+e.message+(e.code?' ('+e.code+')':''):'')+'\nConsulte le bloc Inventaires en attente pour le détail.');return;
+   }
+   vehInventaireSession=null;
+   await animationValidationEnregistrementCIS('Inventaire enregistré',()=>afficherEspaceGarde());return;
+  }finally{CISSynchronisationFiable.masquer();}
+ }
+ try{await actualiserHopitalInventaire();}catch(e){alert("Impossible de vérifier le suivi hôpital : "+e.message);return;}
+ const nonConfirme=vehInventaireMateriels.find(m=>!vehPeremptionsCompletes(m,session.controles[m.zone_id]?.[m.id]));if(nonConfirme){vehInventaireOuvrirZone(nonConfirme.zone_id);alert('Complète le statut du matériel présent et ses péremptions avant de terminer l’inventaire.');return;}
  const manquants=CISTechnique.manquants(session);
  const avertissement=manquants.length?"Cet inventaire n’est pas entièrement complété :\n\n"+manquants.join("\n")+"\n\nEnregistrer quand même ? Les contrôles manquants resteront visibles.":"Confirmer l’enregistrement définitif de l’inventaire ?";
  if(!(await afficherConfirmationCIS(avertissement)))return;
  const btn=document.querySelector(".veh-inventaire-contenu > .veh-action");if(btn){btn.disabled=true;btn.textContent="Enregistrement…";}
  try{
-  const sb=obtenirClientSupabase();const payload={vehicule_id:session.vehicule.id,vehicule_nom:session.vehicule.nom,controle_par:profilUtilisateurConnecte?.id,personnes_presentes:personnesAvecAuteur(session.participants),details:vehInventaireZones.map(z=>({zone_id:z.id,zone_nom:z.nom,cote:z.cote,materiels:vehInventaireMateriels.filter(m=>m.zone_id===z.id).map(m=>({materiel_id:m.id,nom:m.nom,quantite:m.quantite,quantite_constatee:session.controles[z.id]?.[m.id]?.quantite_constatee??quantiteVSAVDisponible(m,session),etat_reference:m.etat_reference,etat:session.controles[z.id]?.[m.id]?.etat||null,observation:session.controles[z.id]?.[m.id]?.observation||""}))}))};
+  const sb=obtenirClientSupabase();const payload={vehicule_id:session.vehicule.id,vehicule_nom:session.vehicule.nom,controle_par:profilUtilisateurConnecte?.id,personnes_presentes:personnesAvecAuteur(session.participants),details:vehInventaireZones.map(z=>({zone_id:z.id,parent_zone_id:z.parent_id||null,zone_nom_propre:z.nom,zone_nom:vehInventaireCheminZone(z),cote:z.cote,materiels:vehInventaireMateriels.filter(m=>m.zone_id===z.id).map(m=>({hopital_quantite:(session.hopital||[]).filter(h=>h.inventaire_id===m.id).reduce((n,h)=>n+Number(h.quantite),0),controle_unites_version:1,controle_unites:session.controles[z.id]?.[m.id]?.controle_unites||[],controle_peremptions_version:2,unites_manquantes:Math.max(0,Number(m.quantite)-Number(session.controles[z.id]?.[m.id]?.quantite_constatee??quantiteVSAVDisponible(m,session))),dates_peremption_reference:m.dates_peremption||[],peremptions_controle:session.controles[z.id]?.[m.id]?.peremptions_controle||[],materiel_id:m.id,nom:m.nom,quantite:m.quantite,quantite_constatee:session.controles[z.id]?.[m.id]?.quantite_constatee??quantiteVSAVDisponible(m,session),etat_reference:m.etat_reference,etat:session.controles[z.id]?.[m.id]?.etat||null,observation:[session.controles[z.id]?.[m.id]?.observation||"",...(session.controles[z.id]?.[m.id]?.controle_unites?.length?[]:(session.controles[z.id]?.[m.id]?.peremptions_controle||[])).filter(p=>p.action==="absente").map(p=>"Unité "+p.unite+" absente — péremption de référence "+p.initiale.split("-").reverse().join("/")+" (non contrôlée)"),...(session.controles[z.id]?.[m.id]?.controle_unites?.length?[]:(session.controles[z.id]?.[m.id]?.peremptions_controle||[])).filter(p=>p.action!=="absente").map(p=>"Péremption unité "+p.unite+" : "+p.date.split("-").reverse().join("/")+(p.date===p.initiale?" (confirmée)":" (modifiée, avant : "+p.initiale.split("-").reverse().join("/")+")"))].filter(Boolean).join("\n")}))}))};
   payload.details.push(CISTechnique.zone(session.technique||{}),CISTechnique.zoneAnnexe(session.annexe||{}));
-  const {error}=await sb.from("cis_inventaires_vehicules").insert(payload);if(error)throw error;
+   payload.id=session.repriseEnvoiId||session.envoiId||genererUUID();
+   payload.created_at=session.envoiCreeLe||new Date().toISOString();
+   if(session.repriseEnvoiId)CISSynchronisationFiable.remplacerApresRecontrole(session.repriseEnvoiId,payload);
+   else CISSynchronisationFiable.ajouterInventaire(payload);
+   session.envoiId=payload.id;session.envoiCreeLe=payload.created_at;
+   CISSynchronisationFiable.afficher('Synchronisation de l’inventaire véhicule…');
+   const confirme=await CISSynchronisationFiable.synchroniserInventaires();
+   CISSynchronisationFiable.masquer();
+   // La validation ne ferme la saisie qu'après confirmation de CET inventaire.
+   if(CISSynchronisationFiable.lire().some(x=>x.id===payload.id)){
+    const erreur=CISSynchronisationFiable.erreurInventaire(payload.id),autre=CISSynchronisationFiable.lire().find(x=>x.erreur)?.erreur;
+    const detail=erreur||autre;
+    const message=navigator.onLine?'Supabase n’a pas confirmé l’enregistrement.':'Connexion indisponible : l’inventaire attend son envoi.';
+    alert(message+'\nLa copie complète est conservée sur cet appareil. Elle n’est pas encore dans l’historique, les exports ni le suivi des bouteilles.'+(detail?'\n\n'+detail.message+(detail.code?' ('+detail.code+')':'')+(detail.details?'\n'+detail.details:'')+(detail.hint?'\n'+detail.hint:''):'')+'\n\nUtilise Réessayer l’envoi dans le bloc Inventaires en attente.');
+    if(btn){btn.disabled=false;btn.textContent="Réessayer l’envoi de l’inventaire";}
+    return;
+   }
+  // Les notifications sont créées par le trigger Supabase dans la même transaction.
+  // Le worker serveur s'occupe des push et des relances ; aucun envoi depuis le téléphone.
+  void actualiserPointNotifications();
   vehInventaireSession=null;
   await animationValidationEnregistrementCIS("Inventaire enregistré", () => afficherEspaceGarde());
- }catch(e){alert("Enregistrement impossible : "+e.message+". Les contrôles sont conservés sur cette page.");if(btn){btn.disabled=false;btn.textContent="Terminer l'enregistrement";}}
+ }catch(e){CISSynchronisationFiable.masquer();alert("Enregistrement impossible : "+e.message+". Les contrôles sont conservés sur cette page.");if(btn){btn.disabled=false;btn.textContent="Terminer l'enregistrement";}}
 }
 window.vehInventaireOuvrirVehicule=vehInventaireOuvrirVehicule;
 window.vehInventaireCommencer=vehInventaireCommencer;
@@ -22718,6 +22697,7 @@ function initialiserStyleCalendrierPlanningGarde(){
  @media(max-width:380px){.planning-mensuel-cadre{padding:10px 7px}.planning-mensuel-table th,.planning-mensuel-table td{padding:4px 6px}.planning-mensuel-table .planning-mensuel-numero,.planning-mensuel-table .planning-mensuel-jour{width:35px}.planning-mensuel-personnel{columns:1}}
  @media(min-width:700px){.planning-mensuel-table th,.planning-mensuel-table td{height:30px;font-size:14px}.planning-mensuel-equipes{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(min-width:1000px){body:not(.mode-connexion) .planning-mensuel-cadre,body:not(.mode-connexion) .planning-mensuel-equipe-carte{background:#141e27;color:#f5f7f9;border-color:#34424f}body:not(.mode-connexion) .planning-mensuel-equipe-carte{border-left-color:var(--couleur-equipe)}body:not(.mode-connexion) .planning-mensuel-commandes button{background:#202c36;border-color:#617687;color:#75b9ff}body:not(.mode-connexion) .planning-mensuel-table th,body:not(.mode-connexion) .planning-mensuel-note,body:not(.mode-connexion) .planning-mensuel-vide,body:not(.mode-connexion) .planning-mensuel-equipe-carte p{color:#a6b3c0}body:not(.mode-connexion) .planning-mensuel-table td:not([data-equipe]){background:#202c36;color:#f5f7f9}body:not(.mode-connexion) .planning-mensuel-table .planning-mensuel-numero,body:not(.mode-connexion) .planning-mensuel-table .planning-mensuel-jour{background:#202c36;color:#f5f7f9}body:not(.mode-connexion) .planning-mensuel-table .planning-weekend .planning-mensuel-numero,body:not(.mode-connexion) .planning-mensuel-table .planning-weekend .planning-mensuel-jour{background:#2c3b48}body:not(.mode-connexion) .planning-mensuel-table{--planning-jour-cadre:#fff}body:not(.mode-connexion) .planning-mensuel-export-statut{color:#ff9595}}
+ .notif-ligne.vsav-lue,body:not(.mode-connexion) .notif-ligne.vsav-lue{background:#fff!important;border-color:#dfe4e9!important;color:#222a32!important}.notif-ligne.vsav-lue .notif-contenu time,body:not(.mode-connexion) .notif-ligne.vsav-lue .notif-contenu time{color:#68717b!important}.notif-ligne.non-lue.rupture-stock .notif-contenu time,body:not(.mode-connexion) .notif-ligne.non-lue.rupture-stock .notif-contenu time{color:#fff!important}
  `;document.head.appendChild(style);
 }
 
@@ -22891,7 +22871,7 @@ async function attendreConfirmationMenage() {
     try {
         return await Promise.race([
             synchroniserMenagesEnAttente(true),
-            new Promise(resolve => { delai=setTimeout(() => resolve(false),3000); })
+            new Promise(resolve => { delai=setTimeout(() => resolve(false),12000); })
         ]);
     } finally { clearTimeout(delai); }
 }
@@ -22937,7 +22917,9 @@ async function enregistrerMenageEquipe(){
         if (!journal.some(l=>l.cle===menageSaisieCle)) journal.push({cle:menageSaisieCle,ligne,produits});
         // Always persist before attempting the network, including a connection lost mid-send.
         localStorage.setItem(cleJournal, JSON.stringify(journal));
+        CISSynchronisationFiable.afficher('Synchronisation du ménage enregistré…');
         const synchronise = await attendreConfirmationMenage();
+        CISSynchronisationFiable.masquer();
         if (String(utilisateurConnecte?.id || "") !== auteur) return;
         menageSaisieCle=null;
         localStorage.removeItem(cleSelectionMenageGarde());
@@ -22946,6 +22928,7 @@ async function enregistrerMenageEquipe(){
         actualiserPlanMenageGarde();
         await animationValidationEnregistrementCIS(synchronise ? "Ménage enregistré" : "Ménage enregistré sur cet appareil — envoi automatique en attente", () => {if(travail){menageTravailContexte=null;CISTravail.retourFiche();}else afficherEspaceGarde();});
     }catch(e){
+        CISSynchronisationFiable.masquer();
         console.error("Enregistrement ménage :",e);
         afficherStatut("Échec de l’enregistrement : "+(e?.message||"erreur inconnue"),false);
     }finally{
@@ -23039,10 +23022,10 @@ let inventairesAdminCache=[];
 const inventairesAdminDate=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?'Date inconnue':d.toLocaleString('fr-FR')};
 const inventairesAdminZones=r=>Array.isArray(r.details)?r.details:[];
 const inventairesAdminMateriels=r=>inventairesAdminZones(r).flatMap(z=>Array.isArray(z.materiels)?z.materiels:[]);
-const inventairesAdminNom=r=>r.numero_inventaire!=null?'INV-'+String(r.numero_inventaire).padStart(6,'0'):'Inventaire '+String(r.id||'').slice(0,8);
+const inventairesAdminNom=r=>r._controleTechniqueVLHR?('CTECH-'+String(r.id).replace(/-/g,'').slice(0,8).toUpperCase()):r.numero_inventaire!=null?'INV-'+String(r.numero_inventaire).padStart(6,'0'):'Inventaire '+String(r.id||'').slice(0,8);
 function inventairesAdminAuteur(r){
  const u=utilisateursEspaceGarde.find(x=>String(x.id)===String(r.controle_par));
- return u?([u.prenom,u.nom].filter(Boolean).join(' ')||u.identifiant):'Utilisateur non identifié';
+ return u?([u.prenom,u.nom].filter(Boolean).join(' ')||u.identifiant):(r._controleTechniqueVLHR?r.verificateur_nom||'Vérificateur':'Utilisateur non identifié');
 }
 async function afficherAdminInventairesEquipe(){
  if(!utilisateurAPermission('acces_admin_menage')){alert('Accès non autorisé.');return;}
@@ -23056,6 +23039,11 @@ async function afficherAdminInventairesEquipe(){
  if(!document.getElementById('admin-inventaires-chargement'))return;
  if(resultat.error){document.getElementById('admin-inventaires-chargement').textContent='Historique indisponible : '+resultat.error.message;return;}
  inventairesAdminCache=resultat.data||[];
+ // Contrôles techniques stockés séparément : les afficher dans le même historique.
+ const {data:ctInventaires,error:ctErreur}=await sb.from('cis_controles_techniques_vlhr').select('id,vehicule_nom,utilisateur_id,verificateur_nom,date_creation,date_controle').order('date_creation',{ascending:false}).limit(500);
+ if(ctErreur)console.warn('Contrôles techniques non accessibles',ctErreur);
+ else inventairesAdminCache.push(...(ctInventaires||[]).map(r=>({...r,_controleTechniqueVLHR:true,controle_par:r.utilisateur_id,created_at:r.date_creation||r.date_controle,vehicule_nom:r.vehicule_nom||'VLHR'})));
+ inventairesAdminCache.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
  if(!utilisateursEspaceGarde.length){try{utilisateursEspaceGarde=await chargerUtilisateursEspaceGarde();}catch(e){console.warn('Noms des contrôleurs indisponibles',e);}}
  if(!document.getElementById('admin-inventaires-chargement'))return;
  const vehicules=[...new Set(inventairesAdminCache.map(r=>r.vehicule_nom).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
@@ -23088,13 +23076,14 @@ async function cartesInventairesProgressives(lot){
  if(!utilisateurAPermission('acces_admin_menage'))throw new Error('Accès non autorisé.');
  const sb=obtenirClientSupabase();if(!sb)throw new Error('Connexion indisponible.');
  // Les gros détails des coffres et du matériel sont lus pour ce lot uniquement.
- const {data,error}=await sb.from('cis_inventaires_vehicules').select('id,details').in('id',lot.map(r=>r.id));
+ const classiques=lot.filter(r=>!r._controleTechniqueVLHR);
+ const {data,error}=classiques.length?await sb.from('cis_inventaires_vehicules').select('id,details').in('id',classiques.map(r=>r.id)):{data:[],error:null};
  if(error)throw error;
  const parId=new Map((data||[]).map(r=>[String(r.id),r]));
- const lignes=lot.filter(r=>parId.has(String(r.id))).map(r=>({...r,...parId.get(String(r.id))}));
+ const lignes=lot.filter(r=>r._controleTechniqueVLHR||parId.has(String(r.id))).map(r=>r._controleTechniqueVLHR?r:({...r,...parId.get(String(r.id))}));
  const enrichies=new Map(lignes.map(r=>[String(r.id),r]));
  inventairesAdminCache=inventairesAdminCache.map(r=>enrichies.get(String(r.id))||r);
- return lignes.map(r=>{const materiels=inventairesAdminMateriels(r),bon=materiels.filter(m=>m.etat==='bon').length,surv=materiels.filter(m=>m.etat==='a_surveiller').length,hs=materiels.filter(m=>m.etat==='hs').length;return `<div class="garde-admin-card"><button type="button" onclick="afficherDetailInventaireAdminEquipe('${echapperHTML(String(r.id))}')"><strong>${echapperHTML(inventairesAdminNom(r))} · ${echapperHTML(r.vehicule_nom||'Véhicule')}</strong><br><small class="${classeDateMenage(r.created_at)}">${inventairesAdminDate(r.created_at)}</small> · <small>${echapperHTML(inventairesAdminAuteur(r))}</small><br><small>${inventairesAdminZones(r).length} zone(s) · ${bon} Bon · ${surv} À surveiller · ${hs} HS</small></button></div>`}).join('');
+ return lignes.map(r=>{if(r._controleTechniqueVLHR)return `<div class="garde-admin-card"><button type="button" onclick="afficherDetailInventaireAdminEquipe('${echapperHTML(String(r.id))}')"><strong>${echapperHTML(inventairesAdminNom(r))} · VLHR</strong><br><small>${inventairesAdminDate(r.created_at)}</small> · <small>${echapperHTML(inventairesAdminAuteur(r))}</small><br><small>Contrôle technique — Télécharger le PDF</small></button></div>`;const materiels=inventairesAdminMateriels(r),bon=materiels.filter(m=>m.etat==='bon').length,surv=materiels.filter(m=>m.etat==='a_surveiller').length,hs=materiels.filter(m=>m.etat==='hs').length;return `<div class="garde-admin-card"><button type="button" onclick="afficherDetailInventaireAdminEquipe('${echapperHTML(String(r.id))}')"><strong>${echapperHTML(inventairesAdminNom(r))} · ${echapperHTML(r.vehicule_nom||'Véhicule')}</strong><br><small class="${classeDateMenage(r.created_at)}">${inventairesAdminDate(r.created_at)}</small> · <small>${echapperHTML(inventairesAdminAuteur(r))}</small><br><small>${inventairesAdminZones(r).length} zone(s) · ${bon} Bon · ${surv} À surveiller · ${hs} HS</small></button></div>`}).join('');
 }
 function initialiserStyleEtatsInventaireAdmin(){
  if(document.getElementById('style-etats-inventaire-admin'))return;
@@ -23106,6 +23095,13 @@ function initialiserStyleEtatsInventaireAdmin(){
 async function afficherDetailInventaireAdminEquipe(id){
  if(!utilisateurAPermission('acces_admin_menage')){alert('Accès non autorisé.');return;}
  let r=inventairesAdminCache.find(x=>String(x.id)===String(id));
+ if(r?._controleTechniqueVLHR){
+  initialiserStyleEspaceGardeUtilisateur();
+  document.getElementById('app').innerHTML=`<main class="garde-section"><button class="retour-button" onclick="afficherAdminInventairesEquipe()">← Retour</button><h1>${echapperHTML(inventairesAdminNom(r))}</h1><div class="garde-admin-card"><strong>VLHR — Contrôle technique</strong><p>${inventairesAdminDate(r.created_at)}</p><p>${echapperHTML(inventairesAdminAuteur(r))}</p><button class="veh-action" id="ctech-admin-download">Télécharger le PDF officiel</button></div></main>${navigationPrincipale('','accueil')}`;
+  document.getElementById('ctech-admin-download').onclick=async()=>{try{const {data,error}=await obtenirClientSupabase().from('cis_controles_techniques_vlhr').select('*').eq('id',id).single();if(error)throw error;await CISControleVLHR.pdf(CISControleVLHR.depuisTable(data)).then(doc=>doc.save(inventairesAdminNom(r)+'-VLHR.pdf'));}catch(e){alert('PDF indisponible : '+(e.message||e));}};
+  actualiserInterfaceBureau();return;
+ }
+
  // Un retour du profil peut restaurer une carte dont le détail n'est plus en cache.
  if(!r||!Array.isArray(r.details)){
   try{
@@ -23119,7 +23115,7 @@ async function afficherDetailInventaireAdminEquipe(id){
  const etat=m=>m.etat==='bon'?'Bon':m.etat==='a_surveiller'?'À surveiller':m.etat==='hs'?'HS':'Non renseigné';
  document.getElementById('app').innerHTML=`<main class="garde-section"><button class="retour-button" data-navigation-equipe onclick="afficherAdminInventairesEquipe()">← Retour</button><h1>Détail de l’inventaire</h1>
  <div class="garde-admin-card"><strong>${echapperHTML(inventairesAdminNom(r))}</strong><p><strong>Véhicule :</strong> ${echapperHTML(r.vehicule_nom||'Non renseigné')}</p><p><strong>Date :</strong> <span class="${classeDateMenage(r.created_at)}">${inventairesAdminDate(r.created_at)}</span></p><p><strong>Enregistré par :</strong> ${echapperHTML(inventairesAdminAuteur(r))}</p><p><strong>Réalisé par :</strong> ${echapperHTML(nomsParticipantsInventaire(r))}</p><p><strong>Zones contrôlées :</strong> ${zones.length}</p><p><strong>Matériel :</strong> ${materiels.filter(m=>m.etat==='bon').length} Bon · ${materiels.filter(m=>m.etat==='a_surveiller').length} À surveiller · ${materiels.filter(m=>m.etat==='hs').length} HS</p></div>
- ${zones.map(z=>z.type==='annexe'?CISTechnique.resumeAnnexe(z):z.type==='technique'?CISTechnique.resume(z):`<h2 class="garde-sous-titre">${echapperHTML(z.zone_nom||'Zone')}</h2>${(Array.isArray(z.materiels)?z.materiels:[]).map(m=>`<div class="garde-stat-ligne"><strong>${echapperHTML(m.nom||'Matériel')} × ${Number(m.quantite)||1}${m.quantite_constatee!=null&&Number(m.quantite_constatee)!==Number(m.quantite)?` <span style="color:#b42323;font-weight:900">— QUANTITÉ CONSTATÉE : ${Number(m.quantite_constatee)} (prévu : ${Number(m.quantite)})</span>`:''}</strong><small class="inventaire-etat inventaire-etat-${['bon','a_surveiller','hs'].includes(m.etat)?m.etat:'inconnu'}">${echapperHTML(etat(m))}</small>${m.observation?`<p>Observation : ${echapperHTML(m.observation)}</p>`:''}</div>`).join('')||'<div class="garde-stat-ligne">Aucun matériel.</div>'}`).join('')||'<div class="garde-stat-ligne">Aucune zone enregistrée.</div>'}
+ ${zones.map(z=>z.type==='annexe'?CISTechnique.resumeAnnexe(z):z.type==='technique'?CISTechnique.resume(z):`<h2 class="garde-sous-titre">${echapperHTML(z.zone_nom||'Zone')}</h2>${(Array.isArray(z.materiels)?z.materiels:[]).map(m=>`<div class="garde-stat-ligne"><strong>${echapperHTML(m.nom||'Matériel')} × ${Number(m.quantite)||1}${m.quantite_constatee!=null&&Number(m.quantite_constatee)!==Number(m.quantite)?` <span style="color:#b42323;font-weight:900">— QUANTITÉ CONSTATÉE : ${Number(m.quantite_constatee)} (prévu : ${Number(m.quantite)})</span>`:''}</strong><small class="inventaire-etat inventaire-etat-${['bon','a_surveiller','hs'].includes(m.etat)?m.etat:'inconnu'}">${echapperHTML(etat(m))}</small>${m.controle_unites?.length?`<p style="white-space:pre-line">${echapperHTML(CISUnites.resume(m.controle_unites))}</p>`:''}${m.observation?`<p>Observation : ${echapperHTML(m.observation)}</p>`:''}</div>`).join('')||'<div class="garde-stat-ligne">Aucun matériel.</div>'}`).join('')||'<div class="garde-stat-ligne">Aucune zone enregistrée.</div>'}
  </main>${navigationPrincipale('','accueil')}`;
  actualiserInterfaceBureau();window.scrollTo({top:0,behavior:'auto'});
 }
@@ -23613,7 +23609,7 @@ function creerRapportInventaireEquipePDF(PDF,r,personnes){
    const nameLines=doc.splitTextToSize(name,125);
    const obs=m.observation?doc.splitTextToSize('Observation : '+clean(m.observation),W-2*margin-12):[];
    const height=Math.max(9,3.5+nameLines.length*3.7+obs.length*3.6+(ecartQuantite?5:0));
-   ensure(height+2);
+   ensure(height+2+(m.controle_unites?.length?28:0));
    doc.setFillColor(247,249,251);doc.roundedRect(margin,y,W-2*margin,height,1.5,1.5,'F');
    doc.setFillColor(...c);doc.roundedRect(margin+2,y+1.5,2.5,height-3,1,1,'F');
    doc.setTextColor(42,53,65);doc.setFontSize(8.5);doc.setFont('helvetica','bold');doc.text(nameLines,margin+8,y+5.8);
@@ -23621,6 +23617,7 @@ function creerRapportInventaireEquipePDF(PDF,r,personnes){
    if(obs.length){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(88,97,107);doc.text(obs,margin+8,y+5.8+nameLines.length*3.7);}
     if(ecartQuantite){doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(190,35,35);doc.text(ligneQuantite,margin+8,y+5.8+nameLines.length*3.7+obs.length*3.6);}
    y+=height+2;
+   for(const unite of (m.controle_unites||[])){if(y+28>276){newPage();wrapped((m.nom||'Matériel')+' (suite)',margin+6,W-2*margin-12,9,[35,45,58],true);y+=2;}ensure(28);y+=CISUnites.pdf(doc,unite,margin+6,y,W-2*margin-6);}
   }
   y+=2;
  }
@@ -23650,6 +23647,12 @@ async function afficherChoixPDFEquipe(type){
  try{
   const sb=obtenirClientSupabase();const records=[];
   for(let debut=0;;debut+=500){const {data,error}=await sb.from('cis_inventaires_vehicules').select('*').order('created_at',{ascending:false}).order('id').range(debut,debut+499);if(error)throw error;records.push(...(data||[]));if((data?.length||0)<500)break;}
+  // Les contrôles techniques sont conservés dans leur table dédiée, mais présentés comme des inventaires.
+  const {data:ctRows,error:ctError}=await sb.from('cis_controles_techniques_vlhr').select('*').order('date_controle',{ascending:false}).limit(500);
+  if(ctError)throw Error('Chargement des contrôles techniques : '+ctError.message);
+  const controles=(ctRows||[]).map(r=>({...r,_controleTechniqueVLHR:true,created_at:r.date_creation||r.date_controle,vehicule_nom:r.vehicule_nom||'VLHR',numero_ctech:'CTECH-'+String(r.id).replace(/-/g,'').slice(0,8).toUpperCase()}));
+  records.push(...controles);
+  records.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
   if(!form.isConnected)return;choixInventairesPDFEquipe=records;
   const vehicules=[...new Set(records.map(r=>r.vehicule_nom||'Véhicule non renseigné'))].sort((a,b)=>a.localeCompare(b,'fr'));
   form.innerHTML=records.length?`<label>Véhicule<select id="equipe-pdf-vehicule" onchange="actualiserInventairesPDFEquipe()"><option value="">Sélectionner un véhicule</option>${vehicules.map(v=>`<option value="${echapperHTML(v)}">${echapperHTML(v)}</option>`).join('')}</select></label><label>Inventaire enregistré<select id="equipe-pdf-inventaire" disabled onchange="document.getElementById('equipe-pdf-telecharger').disabled=!this.value"><option value="">Sélectionner d’abord un véhicule</option></select></label><button type="button" id="equipe-pdf-telecharger" class="equipe-action-button" disabled onclick="telechargerInventairePDFSelectionne()">Télécharger cet inventaire</button>`:'Aucun inventaire enregistré.';
@@ -23658,12 +23661,29 @@ async function afficherChoixPDFEquipe(type){
 function actualiserInventairesPDFEquipe(){
  const v=document.getElementById('equipe-pdf-vehicule')?.value,select=document.getElementById('equipe-pdf-inventaire'),btn=document.getElementById('equipe-pdf-telecharger');if(!select||!btn)return;
  const rows=v?choixInventairesPDFEquipe.filter(r=>(r.vehicule_nom||'Véhicule non renseigné')===v):[];
- select.innerHTML='<option value="">Sélectionner un inventaire</option>'+rows.map(r=>`<option value="${echapperHTML(String(r.id))}">${echapperHTML(inventairesAdminNom(r)+' — '+new Date(r.created_at).toLocaleString('fr-FR'))}</option>`).join('');select.disabled=!rows.length;btn.disabled=true;
+ select.innerHTML='<option value="">Sélectionner un inventaire</option>'+rows.map(r=>`<option value="${echapperHTML(String(r.id))}">${echapperHTML((r._controleTechniqueVLHR?r.numero_ctech:inventairesAdminNom(r))+' — '+new Date(r.created_at).toLocaleString('fr-FR'))}</option>`).join('');select.disabled=!rows.length;btn.disabled=true;
 }
 function telechargerInventairePDFSelectionne(){
  const id=document.getElementById('equipe-pdf-inventaire')?.value,v=document.getElementById('equipe-pdf-vehicule')?.value;
  if(!id||!choixInventairesPDFEquipe.some(r=>String(r.id)===id&&(r.vehicule_nom||'Véhicule non renseigné')===v))return alert('Sélectionne un véhicule et un inventaire.');
+ const ct=choixInventairesPDFEquipe.find(r=>String(r.id)===id&&r._controleTechniqueVLHR);
+ if(ct)return telechargerControleTechniqueEquipe(ct);
  return exporterEquipePDF('vehicules',id);
+}
+async function telechargerControleTechniqueEquipe(r){
+ const statut=document.getElementById('equipe-pdf-statut');
+ const estApple=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+ const apercu=estApple?window.open('about:blank','_blank'):null;
+ try{
+  if(!window.CISControleVLHR?.depuisTable)throw Error('Module de contrôle technique indisponible.');
+  if(statut)statut.textContent='Création du PDF officiel…';
+  const donnees=window.CISControleVLHR.depuisTable(r);
+  const doc=await window.CISControleVLHR.pdf(donnees);
+  const nom=(r.numero_ctech||'CTECH')+'-VLHR.pdf';
+  if(estApple){const blob=doc.output('blob');const url=URL.createObjectURL(blob);if(apercu)apercu.location.href=url;else window.open(url,'_blank');setTimeout(()=>URL.revokeObjectURL(url),120000);}
+  else doc.save(nom);
+  if(statut)statut.textContent='Document '+nom+' prêt.';
+ }catch(e){if(apercu)apercu.close();if(statut)statut.textContent='Erreur PDF : '+e.message;alert('Téléchargement impossible : '+e.message);}
 }
 function basculerPeriodePDFEquipe(){
  const custom=document.getElementById('equipe-pdf-mode')?.value==='custom';
@@ -23733,7 +23753,7 @@ function notificationEstRuptureStock(r){
  const texte=[r.title,r.body].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const cible=String(r.target||'').toLowerCase();
  const stockConcerne=['pharmacie','menage-inventaire'].includes(cible)||/pharma|menage/.test(texte);
- if(r.target==='suivi-vsav')return true;
+ if(r.id?.startsWith('vsav-server:')||r.target==='suivi-vsav'||/inventaire vsav|bouteilles? d.o2|peremption.*unite/i.test(texte))return true;
  return stockConcerne && /\brupture\b/.test(texte);
 }
 function initialiserCentreNotifications(){
@@ -23742,8 +23762,8 @@ function initialiserCentreNotifications(){
  style.textContent=`
  #btn-historique-notifications{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:calc(58px + env(safe-area-inset-right,0px));width:38px;height:38px;display:flex;align-items:center;justify-content:center;z-index:99999;border:0;padding:0;margin:0;background:transparent;color:#1687ff;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
  #btn-historique-notifications .notif-point{position:absolute;top:0;right:0;width:13px;height:13px;border-radius:50%;background:#dc2626;border:2px solid #fff;box-shadow:0 0 0 1px #dc2626;pointer-events:none}#btn-historique-notifications .notif-point[hidden]{display:none}#btn-historique-notifications[hidden]{display:none!important}#btn-historique-notifications svg{width:27px;height:27px}#btn-historique-notifications:focus-visible{outline:2px solid #1687ff;outline-offset:2px;border-radius:50%}
- html:has(#notifications-historique-page),body:has(#notifications-historique-page){background:#f3f4f6!important}.notifications-page{min-height:100vh;min-height:100dvh;max-width:780px;margin:0 auto;padding:64px 16px 125px;box-sizing:border-box}.notifications-page h1{font-size:28px;margin:24px 0}.notif-retour{border:1px solid #dce1e6;background:#fff;color:#222a32;padding:11px 15px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}.notif-liste{display:grid;gap:10px}.notif-ligne{width:100%;display:flex;align-items:center;gap:18px;padding:18px;text-align:left;border:1px solid #dfe4e9;border-radius:14px;background:#fff;color:#222a32;font:inherit;cursor:pointer;box-sizing:border-box}.notif-ligne.non-lue{background:#1687ff;border-color:#1687ff;color:#fff}.notif-ligne.non-lue .notif-contenu time,.notif-ligne.non-lue svg{color:#fff}.notif-ligne.non-lue.rupture-stock{background:#c62828;border-color:#c62828;color:#fff}.notif-ligne.non-lue.rupture-stock:focus-visible{outline-color:#c62828}.notif-contenu{min-width:0;flex:1}.notif-contenu strong{display:block;font-size:16px;line-height:1.4;overflow-wrap:anywhere}.notif-contenu p{font-size:14px;line-height:1.5;margin:6px 0 10px;overflow-wrap:anywhere}.notif-contenu time{font-size:12px;color:#68717b;display:block}.notif-ligne svg{width:18px;height:18px;flex-shrink:0;color:#79838e}.notif-vide{border:1px solid #dfe4e9;border-radius:14px;background:#fff;color:#68717b;padding:24px;line-height:1.5}.notif-ligne:focus-visible,.notif-retour:focus-visible{outline:2px solid #1687ff;outline-offset:3px}
- @media(min-width:1000px){html:has(#notifications-historique-page),body:has(#notifications-historique-page){background:var(--pc-fond,#0d141b)!important}body:not(.mode-connexion) .notif-ligne,body:not(.mode-connexion) .notif-retour,body:not(.mode-connexion) .notif-vide{background:#151f28;border-color:#34414c;color:#f2f5f7}body:not(.mode-connexion) .notif-ligne.non-lue{background:#1687ff;border-color:#1687ff;color:#fff}body:not(.mode-connexion) .notif-ligne.non-lue.rupture-stock{background:#c62828;border-color:#c62828;color:#fff}body:not(.mode-connexion) .notif-ligne.non-lue .notif-contenu time,body:not(.mode-connexion) .notif-ligne.non-lue svg{color:#fff}.notif-contenu time{color:#8796a6}}
+ html:has(#notifications-historique-page),body:has(#notifications-historique-page){background:#f3f4f6!important}.notifications-page{min-height:100vh;min-height:100dvh;max-width:780px;margin:0 auto;padding:64px 16px 125px;box-sizing:border-box}.notifications-page h1{font-size:28px;margin:24px 0}.notif-retour{border:1px solid #dce1e6;background:#fff;color:#222a32;padding:11px 15px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}.notif-liste{display:grid;gap:10px}.notif-ligne{width:100%;display:flex;align-items:center;gap:18px;padding:18px;text-align:left;border:1px solid #dfe4e9;border-radius:14px;background:#fff;color:#222a32;font:inherit;cursor:pointer;box-sizing:border-box}.notif-ligne.non-lue{background:#1687ff;border-color:#1687ff;color:#fff}.notif-ligne.non-lue .notif-contenu time,.notif-ligne.non-lue svg{color:#fff}.notif-ligne.rupture-stock{background:#c62828;border-color:#c62828;color:#fff}.notif-ligne.non-lue.rupture-stock .notif-contenu time,.notif-ligne.non-lue.rupture-stock svg{color:#fff!important}.notif-ligne.rupture-stock:not(.non-lue){background:#fff!important;border-color:#dfe4e9!important;color:#222a32!important}.notif-ligne.rupture-stock:not(.non-lue) .notif-contenu time{color:#68717b!important}.notif-ligne.non-lue.rupture-stock:focus-visible{outline-color:#c62828}.notif-contenu{min-width:0;flex:1}.notif-contenu strong{display:block;font-size:16px;line-height:1.4;overflow-wrap:anywhere}.notif-contenu p{font-size:14px;line-height:1.5;margin:6px 0 10px;overflow-wrap:anywhere}.notif-contenu time{font-size:12px;color:#68717b;display:block}.notif-ligne svg{width:18px;height:18px;flex-shrink:0;color:#79838e}.notif-vide{border:1px solid #dfe4e9;border-radius:14px;background:#fff;color:#68717b;padding:24px;line-height:1.5}.notif-ligne:focus-visible,.notif-retour:focus-visible{outline:2px solid #1687ff;outline-offset:3px}
+ @media(min-width:1000px){html:has(#notifications-historique-page),body:has(#notifications-historique-page){background:var(--pc-fond,#0d141b)!important}body:not(.mode-connexion) .notif-ligne,body:not(.mode-connexion) .notif-retour,body:not(.mode-connexion) .notif-vide{background:#151f28;border-color:#34414c;color:#f2f5f7}body:not(.mode-connexion) .notif-ligne.non-lue{background:#1687ff;border-color:#1687ff;color:#fff}body:not(.mode-connexion) .notif-ligne.rupture-stock{background:#c62828;border-color:#c62828;color:#fff}.notif-ligne.non-lue.rupture-stock .notif-contenu time,.notif-ligne.non-lue.rupture-stock svg{color:#fff!important}.notif-ligne.rupture-stock:not(.non-lue){background:#fff!important;border-color:#dfe4e9!important;color:#222a32!important}.notif-ligne.rupture-stock:not(.non-lue) .notif-contenu time{color:#68717b!important}body:not(.mode-connexion) .notif-ligne.non-lue .notif-contenu time,body:not(.mode-connexion) .notif-ligne.non-lue svg{color:#fff}.notif-contenu time{color:#8796a6}}
  `;document.head.appendChild(style);
  const button=document.createElement('button');button.id='btn-historique-notifications';button.type='button';button.hidden=true;button.setAttribute('aria-label','Historique des notifications');button.title='Notifications';
  button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></svg><span class="notif-point" hidden aria-hidden="true"></span>';
@@ -23777,13 +23797,24 @@ async function afficherHistoriqueNotifications(){
  document.getElementById('app').innerHTML=`<main id="notifications-historique-page" class="notifications-page navigation-fixe-page"><button type="button" class="notif-retour" onclick="retourPagePrecedente()">Retour</button><h1>Notifications</h1><div id="notifications-liste" class="notif-liste" role="status">Chargement…</div></main>${navigationPrincipale('','accueil')}`;
  actualiserInterfaceBureau();window.scrollTo({top:0,behavior:'auto'});await remplirHistoriqueNotifications();
 }
+async function cisVSAVNotificationsFusionner(rows,uid){
+ if(!navigator.onLine)return rows;
+ const sb=obtenirClientSupabase();if(!sb)return rows;
+ const {data,error}=await sb.from('cis_notifications_vsav').select('id,title,body,target,created_at,read_at').eq('user_id',uid).order('created_at',{ascending:false}).limit(200);
+ if(error)throw error;
+ const server=(data||[]).map(n=>({id:'vsav-server:'+n.id,serverId:n.id,userId:uid,title:n.title,body:n.body,target:n.target||'vehicules-inventaire',receivedAt:n.created_at,read:!!n.read_at}));
+ const local=rows.filter(r=>!r.id?.startsWith('vsav-server:')&&!server.some(n=>r.id===uid+':'+n.serverId));
+ return [...server,...local].sort((a,b)=>new Date(b.receivedAt)-new Date(a.receivedAt));
+}
 async function remplirHistoriqueNotifications(){
  const zone=document.getElementById('notifications-liste'),uid=utilisateurConnecte?.id;if(!zone||!uid)return;
  try{
   if(window.CISVSAVSansStock) await CISVSAVSansStock.importerAlertes();
-  const store=await chargerHistoriqueNotificationsModule(),rows=await store.list(uid);
+  if(window.CISPeremptions) await CISPeremptions.importer();
+  if(window.CISPreavis) await CISPreavis.importer();
+  const store=await chargerHistoriqueNotificationsModule(),rows=await cisVSAVNotificationsFusionner(await store.list(uid),uid);
   if(!zone.isConnected||String(utilisateurConnecte?.id)!==String(uid))return;
-  zone.innerHTML=rows.length?rows.map(r=>`<button type="button" class="notif-ligne ${r.read?'':'non-lue'} ${notificationEstRuptureStock(r)?'rupture-stock':''}" data-notification-id="${echapperHTML(r.id)}"><span class="notif-contenu"><strong>${echapperHTML(r.title)}</strong>${r.body?`<p>${echapperHTML(r.body)}</p>`:''}<time datetime="${echapperHTML(r.receivedAt)}">${echapperHTML(new Date(r.receivedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</time></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`).join(''):'<p class="notif-vide">Aucune notification reçue depuis l’activation de cet historique.</p>';
+  zone.innerHTML=rows.length?rows.map(r=>`<button type="button" class="notif-ligne ${r.read?'':'non-lue'} ${!r.read&&notificationEstRuptureStock(r)?'rupture-stock':''} ${r.read&&r.id?.startsWith('vsav-server:')?'vsav-lue':''}" data-notification-id="${echapperHTML(r.id)}"><span class="notif-contenu"><strong>${echapperHTML(r.title)}</strong>${r.body?`<p>${echapperHTML(r.body)}</p>`:''}<time datetime="${echapperHTML(r.receivedAt)}">${echapperHTML(new Date(r.receivedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</time></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`).join(''):'<p class="notif-vide">Aucune notification reçue depuis l’activation de cet historique.</p>';
   afficherEtatPointNotifications(rows.some(r=>!r.read));
   zone.querySelectorAll('[data-notification-id]').forEach(b=>b.addEventListener('click',()=>ouvrirNotificationHistorique(b.dataset.notificationId)));
  }catch(e){if(zone.isConnected)zone.innerHTML='<p class="notif-vide">Impossible de lire l’historique sur cet appareil. Réessayez en rouvrant l’application.</p>';console.warn('Historique notifications :',e);}
@@ -23795,21 +23826,22 @@ async function traiterNotificationEnAttente(){
 async function ouvrirNotificationHistorique(id){
  const uid=utilisateurConnecte?.id;if(!uid)return;
  try{
-  const store=await chargerHistoriqueNotificationsModule(),r=await store.get(id,uid);
+  const store=await chargerHistoriqueNotificationsModule(),r=id.startsWith('vsav-server:')?(await cisVSAVNotificationsFusionner([],uid)).find(x=>x.id===id):await store.get(id,uid);
   if(String(utilisateurConnecte?.id)!==String(uid))return;
   if(!r)return alert('Cette notification n’est pas disponible pour ce compte.');
   const target=r.target;
-  if(target==='suivi-vsav'&&!utilisateurAPermission('acces_administration'))return alert('Accès réservé aux admins pharmacie.');
+  if(target==='suivi-vsav'&&!utilisateurAPermission('acces_administration')&&!(id.startsWith(uid+':preavis-')&&utilisateurAPermission('acces_notifications_pharmacie')))return alert('Accès réservé aux admins pharmacie.');
   if(target==='menage-inventaire'&&!utilisateurAPermission('acces_admin_menage'))return alert('Vous n’avez plus accès à l’inventaire ménage.');
-  if(target==='vehicules-inventaire'&&!utilisateurAPermission('acces_admin_menage'))return alert('Vous n’avez plus accès aux inventaires véhicules.');
+  if(target==='vehicules-inventaire'&&!id.startsWith('vsav-server:')&&!utilisateurAPermission('acces_admin_menage'))return alert('Vous n’avez plus accès aux inventaires véhicules.');
   if(target.startsWith('caserne:')){const rubrique=obtenirRubriquesCaserne().find(x=>x[0]===target.slice(8));if(!rubrique||!utilisateurPeutVoirRubriqueCaserne(rubrique))return alert('Vous n’avez plus accès à cette rubrique.');}
   if(target==='pharmacie'&&!utilisateurPeutAccederPharmacie())return alert('Vous n’avez plus accès à la pharmacie.');
-  await store.read(id,uid);
+  if(id.startsWith('vsav-server:')){const {error}=await obtenirClientSupabase().from('cis_notifications_vsav').update({read_at:new Date().toISOString()}).eq('id',id.slice(12)).eq('user_id',uid);if(error)throw error;}else await store.read(id,uid);
   await actualiserPointNotifications();
   if(String(utilisateurConnecte?.id)!==String(uid))return;
+  if(target==='suivi-vsav'&&id.startsWith(uid+':preavis-')&&!utilisateurAPermission('acces_administration'))return afficherFenetreCIS(r.title+'\n\n'+r.body);
   if(target==='suivi-vsav')return ouvrirSuiviVSAVPharma();
   if(target==='menage-inventaire'){rubriqueEquipeOrigine='menage';return afficherInventaireMenage();}
-  if(target==='vehicules-inventaire'){rubriqueEquipeOrigine='vehicules';return afficherAdminInventairesEquipe();}
+  if(target==='vehicules-inventaire'){rubriqueEquipeOrigine='vehicules';return utilisateurAPermission('acces_admin_menage')?afficherAdminInventairesEquipe():afficherEspaceGarde();}
   if(target==='heures')return ouvrirRubriqueEquipe('heures');
   if(target.startsWith('caserne:'))return afficherRubriqueCaserne(target.slice(8));
   if(target==='pharmacie')return utilisateurAPermission('acces_inventaire')?afficherInventaire():afficherAccueil();
@@ -23828,7 +23860,8 @@ async function actualiserPointNotifications(){
  const sequence=(window.__cisPointNotificationsSequence||0)+1;window.__cisPointNotificationsSequence=sequence;
  try{
   if(window.CISVSAVSansStock) await CISVSAVSansStock.importerAlertes();
-  const store=await chargerHistoriqueNotificationsModule(),rows=await store.list(uid);
+  if(window.CISPreavis)await CISPreavis.importer();
+ const store=await chargerHistoriqueNotificationsModule(),rows=await cisVSAVNotificationsFusionner(await store.list(uid),uid);
   if(sequence!==window.__cisPointNotificationsSequence||String(utilisateurConnecte?.id)!==String(uid))return;
   afficherEtatPointNotifications(rows.some(r=>!r.read));
  }catch(e){console.warn('État notifications :',e);}
@@ -23936,24 +23969,7 @@ async function creerDocumentSelectionneMail(d,etat,periode){
  throw new Error('Document non disponible.');
 }
 async function envoyerDocumentsEquipeParMail(){
- return alert("Envoi de mails désactivé dans la version Test.");
- if(!utilisateurAPermission("acces_envoi_mail"))return alert("Tu n’as pas accès à l’envoi par mail.");
- const e=envoiDocumentsEquipeEtat,btn=document.getElementById('mail-doc-envoyer'),statut=document.getElementById('mail-doc-statut');if(!e||e.enCours||!btn||!statut)return;
- const selected=selectionDocumentsMail();if(!navigator.onLine){statut.textContent='Une connexion Internet est nécessaire.';return;}if(!selected.length||selected.length>10)return;
- e.enCours=true;btn.disabled=true;statut.className='mail-doc-statut';
- const inputs=[...document.querySelectorAll('[data-mail-document] input,#equipe-pdf-debut,#equipe-pdf-fin')];inputs.forEach(x=>x.disabled=true);
- try{
-  if(!e.pending){const documents=[];let total=0;const periode=selected.some(d=>d.type==='menage'||d.type==='heures')?lirePeriodePDFEquipe():null;
-   for(let i=0;i<selected.length;i++){const d=selected[i];statut.textContent=`Préparation du document ${i+1}/${selected.length}…`;const piece=await creerDocumentSelectionneMail(d,e,periode);if(!piece)throw new Error('Impossible de préparer : '+d.label);total+=Math.floor(piece.content.length*3/4)-(piece.content.endsWith('==')?2:piece.content.endsWith('=')?1:0);if(total>10*1024*1024)throw new Error('La sélection dépasse 10 Mo. Réduis le nombre de documents.');documents.push({...piece,type:d.type,rubrique:d.rubrique});}
-   e.pending={request_id:crypto.randomUUID(),documents};
-  }
-  statut.textContent='Envoi du mail…';
-  const {data,error}=await appelerFonctionPrincipale(obtenirClientSupabase(),'envoi-documents',{body:e.pending});
-  if(error){let message=error.message;try{const details=await error.context.json();message=details.error||message;}catch(_){}throw new Error(message==='Failed to send a request to the Edge Function'?'Le service d’envoi est indisponible. Vérifie que la fonction envoi-documents est installée.':message);}
-  if(!data?.ok)throw new Error(data?.error||'L’envoi n’a pas été confirmé.');
-  if(statut.isConnected){statut.className='mail-doc-statut succes';statut.textContent=`Mail envoyé à ${data.email}. Vérifie également les courriers indésirables.`;document.querySelectorAll('[data-mail-document] input:checked').forEach(x=>x.checked=false);}e.pending=null;
- }catch(err){if(statut.isConnected){statut.className='mail-doc-statut erreur';statut.textContent=err.message||'Envoi impossible. Réessaie dans un instant.';}}
- finally{e.enCours=false;inputs.forEach(x=>x.disabled=false);if(envoiDocumentsEquipeEtat===e&&btn.isConnected){const pending=e.pending;actualiserSelectionDocumentsMail();e.pending=pending;}}
+ alert("Envoi de mails désactivé en version Test. Les PDF restent téléchargeables.");
 }
 
 
@@ -23968,7 +23984,34 @@ async function envoyerDocumentsEquipeParMail(){
 
 
 
-let suiviVSAVChargement;async function ouvrirSuiviVSAVPharma(){try{if(!window.CISSuiviVSAV){suiviVSAVChargement=suiviVSAVChargement||new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='./suivi-vsav.js?v=lien-vsav-v1';s.onload=resolve;s.onerror=()=>{suiviVSAVChargement=null;reject(Error('Module Suivi VSAV indisponible.'));};document.head.appendChild(s);});await suiviVSAVChargement;}await CISSuiviVSAV.ouvrir();}catch(e){alert(e.message);}}
+let suiviVSAVChargement;async function ouvrirSuiviVSAVPharma(){try{if(!window.CISSuiviVSAV){suiviVSAVChargement=suiviVSAVChargement||new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='./suivi-vsav.js?v=pharmacie-vsav-prod-20261030-v1';s.onload=resolve;s.onerror=()=>{suiviVSAVChargement=null;reject(Error('Module Suivi VSAV indisponible.'));};document.head.appendChild(s);});await suiviVSAVChargement;}await CISSuiviVSAV.ouvrir();await afficherSuiviVSAVComplementaire();CISSuiviVSAVPresentation.installer();document.querySelector(".suivi-vsav-actualiser")?.addEventListener("click",afficherSuiviVSAVComplementaire);}catch(e){alert(e.message);}}
 
 
 
+
+/* Alertes complémentaires VSAV : quantités manquantes et dates de péremption modifiées.
+   Les états HS/À surveiller continuent d'être gérés par le module Suivi VSAV existant. */
+async function afficherSuiviVSAVComplementaire(){
+ const parent=document.getElementById('suivi-vsav-liste');if(!parent)return;
+ let zone=document.getElementById('suivi-vsav-complementaire');
+ if(!zone){zone=document.createElement('section');zone.id='suivi-vsav-complementaire';parent.insertAdjacentElement('afterend',zone);}
+ zone.innerHTML='<h2>Matériel manquant et péremptions</h2><p>Chargement…</p>';
+ try{
+  const sb=obtenirClientSupabase();
+  const {data,error}=await sb.from('cis_vsav_suivi_complementaire')
+   .select('id,vehicule_nom,zone_nom,nom,nature,detail,date')
+   .is('resolu_at',null).order('date',{ascending:false}).limit(200);
+  if(error)throw error;
+  const esc=vehInventaireHTML;
+  zone.innerHTML='<h2>Matériel manquant et péremptions</h2>'+
+   ((data||[]).length?(data||[]).map(a=>`<article class="veh-card" style="margin:12px 0;padding:16px;border:1px solid #b9c9d7;border-radius:12px"><strong>${esc(a.vehicule_nom)} · ${esc(a.zone_nom||'')} · ${esc(a.nom)}</strong><p><b>${a.nature==='manquant'?'Matériel manquant':'Date de péremption modifiée'}</b></p><p>${esc(a.detail)}</p><small>${new Date(a.date).toLocaleString('fr-FR')}</small><p><button type="button" class="equipe-action-button" data-vsav-accuse="${esc(a.id)}">Valider la remise en état</button></p></article>`).join(''):'<p>Aucune anomalie complémentaire en attente.</p>');
+  zone.querySelectorAll('[data-vsav-accuse]').forEach(btn=>btn.onclick=async()=>{
+   btn.disabled=true;
+   const {error}=await sb.rpc('cis_vsav_valider_remise_en_etat',{p_id:btn.dataset.vsavAccuse});
+   if(error){btn.disabled=false;alert(error.message);return;}
+   void window.CISCompteurs?.actualiser(true);
+   await afficherSuiviVSAVComplementaire();
+  });
+  if(window.CISPreavis)await CISPreavis.ajouterSuivi(zone);
+ }catch(e){zone.textContent='Suivi complémentaire indisponible : '+(e.message||e);}
+}

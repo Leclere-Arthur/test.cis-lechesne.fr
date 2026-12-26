@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://dgrslldvxkshepuxylds.supabase.co wss://dgrslldvxkshepuxylds.supabase.co https://cdn.jsdelivr.net https://unpkg.com; form-action 'self'; object-src 'none'; base-uri 'self'">
-<script src="./isolation-test.js?v=20261212-test"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://dgrslldvxkshepuxylds.supabase.co wss://dgrslldvxkshepuxylds.supabase.co https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dgrslldvxkshepuxylds.supabase.co; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self' blob:; media-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
+<script src="./isolation-test.js?v=20261226-test-0a53d14"></script>
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -14,7 +14,7 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <title>CIS Le Chesne — TEST</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=20261226-test-0a53d14">
 <style>
 #ecran-demarrage{position:fixed;inset:0;z-index:300000;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:calc(28px + env(safe-area-inset-top,0px)) 24px calc(28px + env(safe-area-inset-bottom,0px));background:#f3f4f6;color:#20272b;font-family:Arial,Helvetica,sans-serif;text-align:center}
 #ecran-demarrage .demarrage-contenu{width:100%;max-width:320px}
@@ -33,30 +33,46 @@
 @keyframes cis-demarrage-point{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
 @media(prefers-reduced-motion:reduce){#ecran-demarrage .demarrage-symbole::before,#ecran-demarrage .demarrage-points span{animation:none}}
 </style>
-<link rel="stylesheet" href="./formations.css">
-<link rel="stylesheet" href="./fiche-garde.css">
-<link rel="stylesheet" href="./inventaire-technique.css">
-<link rel="stylesheet" href="./qr-tracabilite.css?v=qr-classique-20261104-v2">
-<script src="./inventaire-technique.js" defer></script>
-<style>html,body{touch-action:pan-x pan-y}button,a,input,select,textarea,label{touch-action:manipulation}@media(pointer:coarse){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}}</style>
-<script src="./gestes-interface.js?v=1"></script>
+<link rel="stylesheet" href="./formations.css?v=20261226-test-0a53d14">
+<link rel="stylesheet" href="./fiche-garde.css?v=20261226-test-0a53d14">
+<link rel="stylesheet" href="./inventaire-technique.css?v=20261226-test-0a53d14">
+<script src="./inventaire-technique.js?v=20261226-test-0a53d14" defer></script>
+<style>html,body{touch-action:pan-x pan-y;overscroll-behavior-y:contain}button,a,input,select,textarea,label{touch-action:manipulation}@media(pointer:coarse){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}}</style>
+<script src="./gestes-interface.js?v=20261226-test-0a53d14"></script>
+<link rel="stylesheet" href="./qr-tracabilite.css?v=20261226-test-0a53d14">
+<script src="./materiel-unites.js?v=20261226-test-0a53d14" defer></script>
+<script src="./qr-tracabilite.js?v=20261226-test-0a53d14" defer></script>
+<link rel="stylesheet" href="./materiel-unites.css?v=20261226-test-0a53d14">
+<link rel="stylesheet" href="./suivi-vsav-presentation.css?v=20261226-test-0a53d14">
+<script src="./suivi-vsav-presentation.js?v=20261226-test-0a53d14" defer></script>
+<script src="./inventaires-en-attente.js?v=20261226-test-0a53d14" defer></script>
+<script src="./preavis-peremption.js?v=20261226-test-0a53d14" defer></script>
 </head>
 <body>
-<div id="app"><div id="ecran-demarrage" role="status" aria-live="polite" aria-label="Chargement de l’application"><div class="demarrage-contenu"><div class="demarrage-symbole" aria-hidden="true"><img src="./icon-192.png" alt="" width="88" height="88"></div><h1>CIS Le Chesne</h1><p id="demarrage-message">Chargement de l’application…</p><div class="demarrage-points"><span></span><span></span><span></span></div><button type="button" id="demarrage-reessayer" hidden>Réessayer</button><noscript><p>Active JavaScript dans ton navigateur pour ouvrir l’application.</p></noscript></div></div></div>
-<script>document.getElementById('demarrage-reessayer').addEventListener('click',function(){window.location.reload()});window.setTimeout(function(){const m=document.getElementById('demarrage-message'),b=document.getElementById('demarrage-reessayer');if(m&&b){m.textContent='Le chargement prend plus de temps que prévu…';b.hidden=false}},20000)</script>
+<div id="app"><div id="ecran-demarrage" role="status" aria-live="polite" aria-label="Chargement de l’application"><div class="demarrage-contenu"><div class="demarrage-symbole" aria-hidden="true"><img src="./icon-192.png" alt="" width="88" height="88"></div><h1>CIS Le Chesne</h1><p id="demarrage-message">Chargement de l’application…</p><div class="demarrage-points" aria-hidden="true"><span></span><span></span><span></span></div><button type="button" id="demarrage-reessayer" hidden>Réessayer</button><noscript><p>Active JavaScript dans ton navigateur pour ouvrir l’application.</p></noscript></div></div></div>
+<script>
+document.getElementById('demarrage-reessayer').addEventListener('click',function(){window.location.reload()});
+window.setTimeout(function(){const message=document.getElementById('demarrage-message');const bouton=document.getElementById('demarrage-reessayer');if(message&&bouton){message.textContent='Le chargement prend plus de temps que prévu…';bouton.hidden=false}},20000);
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-<script src="./supabase-config.js?v=20261212-test" defer></script>
-<script src="./pharmacie-categories.js?v=correctif-spv-sync-20261105-v1" defer></script>
-<script src="./vsav-sans-stock.js?v=selection-vsav-v2" defer></script>
-<script src="./app.js?v=20261212-test" defer></script>
-<script src="./travail-equipe.js?v=retours-fiables-test-v1" defer></script>
-<script src="./formations-commun.js" defer></script>
-<script src="./formations.js?v=retours-fiables-test-v1" defer></script>
-<script src="./fiche-garde-pdf.js" defer></script>
-<script src="./fiche-garde.js?v=retours-fiables-test-v1" defer></script>
-<script src="./interface-personnelle.js?v=1" defer></script>
-<script src="./equipe-evolution.js?v=1" defer></script>
-<script src="./qr-pdf-local.js?v=thermique-1015-v5" defer></script>
-<script src="./qr-tracabilite.js?v=qr-classique-20261104-v2" defer></script>
-</body>
-</html>
+<script src="./supabase-config.js?v=20261226-test-0a53d14" defer></script>
+<script src="./pharmacie-categories.js?v=20261226-test-0a53d14" defer></script>
+<script src="./suivi-materiel.js?v=20261226-test-0a53d14" defer></script>
+<script src="./vsav-retour-emplacements.js?v=20261226-test-0a53d14" defer></script>
+<script src="./vsav-sans-stock.js?v=20261226-test-0a53d14" defer></script>
+<script src="./scan-peremption.js?v=20261226-test-0a53d14" defer></script>
+<script src="./caserne-annonces.js?v=20261226-test-0a53d14" defer></script>
+<script src="./recherche-clavier.js?v=20261226-test-0a53d14" defer></script>
+<script src="./app.js?v=20261226-test-0a53d14" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
+<script src="./controle-technique-vlhr.js?v=20261226-test-0a53d14" defer></script>
+<script src="./travail-equipe.js?v=20261226-test-0a53d14" defer></script>
+<script src="./formations-commun.js?v=20261226-test-0a53d14" defer></script>
+<script src="./formations.js?v=20261226-test-0a53d14" defer></script>
+<script src="./fiche-garde-pdf.js?v=20261226-test-0a53d14" defer></script>
+<script src="./fiche-garde.js?v=20261226-test-0a53d14" defer></script>
+<script src="./interface-personnelle.js?v=20261226-test-0a53d14" defer></script>
+<script src="./equipe-evolution.js?v=20261226-test-0a53d14" defer></script>
+<script src="./peremptions-controle.js?v=20261226-test-0a53d14" defer></script>
+<script src="./compteurs-rubriques.js?v=20261226-test-0a53d14" defer></script>
+</body></html>
